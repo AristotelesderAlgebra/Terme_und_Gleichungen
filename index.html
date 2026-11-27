@@ -17,7 +17,7 @@
 :root{
   --bg:#f4f1ea; --card:#ffffff; --ink:#1d2730; --muted:#6b7680; --line:#e3ddd2;
   --accent:#1f6f78; --accent-ink:#ffffff; --accent-soft:#e2f0ef;
-  --ok:#2e7d4f; --ok-soft:#e3f3e8; --bad:#b3412f; --bad-soft:#fbe7e2; --op:#a5521a;
+  --ok:#2e7d4f; --ok-soft:#e3f3e8; --warn:#9a6a00; --warn-soft:#fdf3d6; --bad:#b3412f; --bad-soft:#fbe7e2; --op:#a5521a;
   --key:#ffffff; --key-ink:#1d2730; --key2:#e9e4da;
   --radius:16px;
   --math: "STIX Two Text", "Cambria", "Times New Roman", "Noto Serif", serif;
@@ -26,7 +26,7 @@
   :root{
     --bg:#12171b; --card:#1b2227; --ink:#e8ecef; --muted:#97a2ab; --line:#2b343b;
     --accent:#4fb3bd; --accent-ink:#0d1316; --accent-soft:#1d3336;
-    --ok:#6cc58f; --ok-soft:#18301f; --bad:#ef8a75; --bad-soft:#3a1f1a; --op:#f0a868;
+    --ok:#6cc58f; --ok-soft:#18301f; --warn:#f2c14e; --warn-soft:#352b12; --bad:#ef8a75; --bad-soft:#3a1f1a; --op:#f0a868;
     --key:#232c32; --key-ink:#e8ecef; --key2:#2d373e;
   }
 }
@@ -113,6 +113,17 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .steps .note{grid-column:2/-1; font-family:system-ui,-apple-system,sans-serif; font-size:13px; color:var(--muted); font-style:italic; margin:-.15em 0 -.05em; white-space:nowrap}
 .steps .res{grid-column:1/-1; margin-top:.4em; padding-top:.4em; border-top:1px solid var(--line); font-weight:600}
 .steps .verdict{grid-column:1/-1; font-family:system-ui,-apple-system,sans-serif; font-size:14px; color:var(--muted)}
+.keys.k5{grid-template-columns:repeat(5,1fr)}
+.keys .go.wide{grid-column:1/-1}
+.keys .pow{font-size:24px}
+.keys .pow .box{opacity:.4; font-size:.8em}
+.keys .var{font-size:24px; background:var(--accent-soft); color:var(--accent)}
+.answer .eqsign{color:var(--muted); margin-right:.45em}
+.fb.almost{background:var(--warn-soft); color:var(--warn)}
+.fb .why{display:block; font-weight:500; color:var(--ink); margin-top:3px}
+.answer.almost{border-color:var(--warn); background:var(--warn-soft)}
+.steps.t{grid-template-columns:max-content max-content}
+.steps.t .r{padding-left:.1em}
 .hidden{display:none !important}
 </style>
 </head>
@@ -270,25 +281,14 @@ function solve(left, right) {
     a2 = c2 = new Q(0);
     push(termsHTML(lin()), termsHTML(linR()));
   }
-  // x nur rechts -> Seiten tauschen
-  if (a.isZero() && !c.isZero()) {
-    last().note = 'Seiten vertauschen';
-    [a, b, c, d] = [c, d, a, b];
-    push(termsHTML(lin()), termsHTML(linR()));
-  }
-  if (!c.isZero()) {
-    if (a.cmp(c) >= 0) { // x-Terme nach links: Koeffizient bleibt positiv (oder 0)
-      last().op = opSub(c, 1);
-      a = a.sub(c); c = new Q(0);
-      push(termsHTML(lin()), termsHTML(linR()));
-    } else { // x-Terme nach rechts, dann Seiten vertauschen
-      last().op = opSub(a, 1);
-      c = c.sub(a); a = new Q(0);
-      push(termsHTML(lin()), termsHTML(linR()));
-      last().note = 'Seiten vertauschen';
-      [a, b, c, d] = [c, d, a, b];
-      push(termsHTML(lin()), termsHTML(linR()));
-    }
+  // Steht x nur rechts, wird rechts weitergerechnet (ohne Seitentausch): z. B. 33 = 3x → 11 = x
+  let mirror = false;
+  if (a.isZero() && !c.isZero()) { mirror = true; [a, b, c, d] = [c, d, a, b]; }
+  const pushLin = (lh, rh) => mirror ? push(rh, lh) : push(lh, rh);
+  if (!c.isZero()) { // x-Terme immer auf die linke Seite
+    last().op = opSub(c, 1);
+    a = a.sub(c); c = new Q(0);
+    pushLin(termsHTML(lin()), termsHTML(linR()));
   }
   if (a.isZero()) {
     const ok = b.eq(d);
@@ -297,13 +297,13 @@ function solve(left, right) {
   if (!b.isZero()) {
     last().op = opSub(b, 0);
     d = d.sub(b); b = new Q(0);
-    push(termsHTML(lin()), termsHTML(linR()));
+    pushLin(termsHTML(lin()), termsHTML(linR()));
   }
   if (!a.isOne()) {
     if (a.isInt()) last().op = '| : ' + (a.isNeg() ? '(' + signedNumHTML(a) + ')' : numHTML(a));
     else { const r = new Q(1).div(a); last().op = '| · ' + (r.isNeg() ? '(' + signedNumHTML(r) + ')' : numHTML(r)); }
     d = d.div(a); a = new Q(1);
-    push(termsHTML(lin()), signedNumHTML(d));
+    pushLin(termsHTML(lin()), signedNumHTML(d));
   }
   return { rows, sol: { type: 'set', vals: [d] } };
 }
@@ -502,7 +502,344 @@ function makeTask(level) {
   throw new Error('Kein gültiger Aufgabenvorschlag für Stufe ' + level);
 }
 
-if (typeof module !== 'undefined') module.exports = { Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+if (typeof module !== 'undefined') module.exports = { MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+
+// ================================================================
+//  Mathe-Trainer – Aufgaben-Engine "Terme zusammenfassen"
+//  (nutzt Q, rnd, pick, nz, chance, shuffle, numHTML, joinSigned, MINUS aus engine.js)
+// ================================================================
+const SUP = { 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶' };
+
+// ---------- Monome: { c: Q, v: {a:2, b:1} } ----------
+const M = (c, v = {}) => { const w = {}; for (const k in v) if (v[k]) w[k] = v[k]; return { c: Q.of(c), v: w }; };
+const mkey = v => Object.keys(v).sort().map(k => k + v[k]).join('');
+const mdeg = v => Object.values(v).reduce((s, e) => s + e, 0);
+function mcmp(v1, v2) { // Normalform-Reihenfolge: hoher Grad zuerst, dann alphabetisch
+  const d = mdeg(v2) - mdeg(v1); if (d) return d;
+  const vars = [...new Set([...Object.keys(v1), ...Object.keys(v2)])].sort();
+  for (const x of vars) { const e = (v2[x] || 0) - (v1[x] || 0); if (e) return e; }
+  return 0;
+}
+function mmul(m1, m2) { const v = { ...m1.v }; for (const k in m2.v) v[k] = (v[k] || 0) + m2.v[k]; return M(m1.c.mul(m2.c), v); }
+function varsHTML(v) { return Object.keys(v).sort().map(k => `<i>${k}</i>` + (v[k] > 1 ? (SUP[v[k]] || `<sup>${v[k]}</sup>`) : '')).join(''); }
+function monoBody(m) { // Betrag
+  const a = m.c.abs(), vs = varsHTML(m.v);
+  if (vs && a.isOne()) return vs;
+  return numHTML(a) + vs;
+}
+function monosHTML(ms) { return joinSigned(ms.map(m => ({ neg: m.c.isNeg(), body: monoBody(m) }))); }
+function signedMonoHTML(m) { return (m.c.isNeg() ? MINUS : '') + monoBody(m); }
+function collectM(ms) { // -> Normalform
+  const map = new Map();
+  for (const m of ms) { const k = mkey(m.v); map.set(k, map.has(k) ? M(map.get(k).c.add(m.c), m.v) : m); }
+  return [...map.values()].filter(m => !m.c.isZero()).sort((p, q) => mcmp(p.v, q.v));
+}
+const mulPoly = (A, B) => A.flatMap(a => B.map(b => mmul(a, b)));
+
+// ---------- Teile eines Terms ----------
+// mono: Monom | br: f·(inner) mit Monom f | sq: k·(inner)² | prod: k·(a)(b) | mm: s · f1 · f2 · …
+const BR = (f, inner) => ({ t: 'br', f, inner });
+const SQR = (k, inner) => ({ t: 'sq', k: Q.of(k), inner });
+const PRD = (k, a, b) => ({ t: 'prod', k: Q.of(k), a, b });
+const MM = (s, f) => ({ t: 'mm', s, f });
+const MO = m => ({ t: 'mono', m });
+
+function factorBody(f) { // Vorfaktor vor Klammer, Betrag; 1 wird weggelassen
+  if (!Object.keys(f.v).length && f.c.abs().isOne()) return '';
+  return monoBody(f);
+}
+function mmFactorHTML(f, first) {
+  return f.c.isNeg() ? (first ? MINUS + monoBody(f) : '(' + MINUS + monoBody(f) + ')') : monoBody(f);
+}
+function tPartSigned(p, isFirst) {
+  switch (p.t) {
+    case 'mono': return { neg: p.m.c.isNeg(), body: monoBody(p.m) };
+    case 'br': return { neg: p.f.c.isNeg(), body: factorBody(p.f) + '(' + monosHTML(p.inner) + ')' };
+    case 'sq': return { neg: p.k.isNeg(), body: (p.k.abs().isOne() ? '' : numHTML(p.k)) + '(' + monosHTML(p.inner) + ')²' };
+    case 'prod': return { neg: p.k.isNeg(), body: (p.k.abs().isOne() ? '' : numHTML(p.k)) + '(' + monosHTML(p.a) + ')(' + monosHTML(p.b) + ')' };
+    case 'mm': return { neg: p.s < 0, body: p.f.map((f, i) => mmFactorHTML(f, false)).join(' · ') };
+  }
+}
+function tExprHTML(parts) { return joinSigned(parts.map((p, i) => tPartSigned(p, i === 0))); }
+function tPartMonos(p) { // vollständig ausgerechnet (ungeordnet)
+  switch (p.t) {
+    case 'mono': return [p.m];
+    case 'br': return p.inner.map(m => mmul(p.f, m));
+    case 'sq': return collectM(mulPoly(p.inner, p.inner)).map(m => M(m.c.mul(p.k), m.v));
+    case 'prod': return collectM(mulPoly(p.a, p.b)).map(m => M(m.c.mul(p.k), m.v));
+    case 'mm': { let r = M(p.s); for (const f of p.f) r = mmul(r, f); return [r]; }
+  }
+}
+const tNormal = parts => collectM(parts.flatMap(tPartMonos));
+function isBinom3(p) {
+  if (p.t !== 'prod' || p.a.length !== 2 || p.b.length !== 2) return false;
+  return mkey(p.a[0].v) === mkey(p.b[0].v) && p.a[0].c.eq(p.b[0].c) && mkey(p.a[1].v) === mkey(p.b[1].v) && p.a[1].c.eq(p.b[1].c.neg());
+}
+
+// ---------- Lösungsweg ----------
+// rows: [{e: html, note}] – die Notiz beschreibt den Schritt zur nächsten Zeile
+function solveTerm(parts) {
+  const rows = [{ e: tExprHTML(parts), note: null }];
+  const last = () => rows[rows.length - 1];
+  const step = (note, html) => { last().note = note; rows.push({ e: html, note: null }); };
+
+  // Reines Produkt von Monomen (Stufe 3): sortieren, dann multiplizieren
+  if (parts.length === 1 && parts[0].t === 'mm') {
+    const p = parts[0], nums = [], vars = [];
+    p.f.forEach(f => {
+      if (!f.c.isOne()) nums.push(f.c);
+      Object.keys(f.v).sort().forEach(k => vars.push({ k, e: f.v[k] }));
+    });
+    vars.sort((u, w) => u.k < w.k ? -1 : u.k > w.k ? 1 : 0);
+    const items = [...nums.map(n => n.isNeg() ? '(' + MINUS + numHTML(n) + ')' : numHTML(n)),
+                   ...vars.map(u => `<i>${u.k}</i>` + (u.e > 1 ? SUP[u.e] : ''))];
+    step('ordnen', (p.s < 0 ? MINUS : '') + items.join(' · '));
+    const res = tNormal(parts);
+    step('multiplizieren', monosHTML(res));
+    return { rows, result: res };
+  }
+
+  let P = parts;
+  // Stufe A: binomische Formeln / Klammer mal Klammer
+  const A = P.filter(p => p.t === 'sq' || p.t === 'prod');
+  if (A.length) {
+    const binom = A.every(p => p.t === 'sq' || isBinom3(p)), plain = A.every(p => p.t === 'prod' && !isBinom3(p));
+    P = P.flatMap(p => {
+      if (p.t !== 'sq' && p.t !== 'prod') return [p];
+      if (p.k.isOne()) {
+        if (p.t === 'prod' && !isBinom3(p)) return mulPoly(p.a, p.b).map(MO); // alle Einzelprodukte zeigen
+        return tPartMonos(p).map(MO);
+      }
+      const inner = p.t === 'sq' ? collectM(mulPoly(p.inner, p.inner)) : collectM(mulPoly(p.a, p.b));
+      return [BR(M(p.k), inner)];
+    });
+    step(binom ? 'binomische Formel' : plain ? 'ausmultiplizieren' : 'ausmultiplizieren, binomische Formel', tExprHTML(P));
+  }
+  // Stufe B: Klammern auflösen / ausmultiplizieren / Produkte ausrechnen
+  const B = P.filter(p => p.t === 'br' || p.t === 'mm');
+  if (B.length) {
+    const onlySign = B.every(p => p.t === 'br' && !Object.keys(p.f.v).length && p.f.c.abs().isOne());
+    const onlyMM = B.every(p => p.t === 'mm');
+    P = P.flatMap(p => (p.t === 'br' || p.t === 'mm') ? tPartMonos(p).map(MO) : [p]);
+    step(onlySign ? 'Klammern auflösen' : onlyMM ? 'multiplizieren' : 'ausmultiplizieren', tExprHTML(P));
+  }
+  // Ab hier nur noch Monome
+  let ms = P.map(p => p.m);
+  const keys = ms.map(m => mkey(m.v));
+  const dup = new Set(keys).size < keys.length || ms.some(m => m.c.isZero());
+  if (dup) {
+    // ordnen: gleichartige Terme nebeneinander (Reihenfolge der Normalform), innerhalb der Gruppe wie gehabt
+    const order = collectM(ms.map(m => M(1, m.v))).map(m => mkey(m.v));
+    const sorted = [...ms].sort((p, q) => order.indexOf(mkey(p.v)) - order.indexOf(mkey(q.v)));
+    if (sorted.some((m, i) => m !== ms[i])) { ms = sorted; step('ordnen', monosHTML(ms)); }
+    const res = collectM(ms);
+    step('zusammenfassen', monosHTML(res));
+  }
+  return { rows, result: collectM(ms) };
+}
+
+// ---------- Eingabe der Schüler ----------
+// erlaubt: Ziffern, Variablen, ² ³ (bzw. ^2), + und −
+function plainMonos(ms) { // Normalform als Eingabetext, z. B. "12a²b−3a+5"
+  if (!ms.length) return '0';
+  return ms.map((m, i) => {
+    const a = m.c.abs(), vs = Object.keys(m.v).sort().map(k => k + (m.v[k] > 1 ? SUP[m.v[k]] : '')).join('');
+    return (m.c.isNeg() ? '−' : i ? '+' : '') + (vs && a.isOne() ? '' : String(a.n)) + vs;
+  }).join('');
+}
+function parseTermInput(str) {
+  let s = str.replace(/\s+/g, '').replace(/-/g, '−').replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\^4/g, '⁴');
+  if (!s.length) return null;
+  const re = /([+−]?)(\d*)((?:[a-z][²³⁴]?)*)/y;
+  const monos = [], issues = new Set();
+  let pos = 0, first = true;
+  while (pos < s.length) {
+    re.lastIndex = pos; const m = re.exec(s);
+    if (!m || m[0].length === 0) return null;
+    if (!first && !m[1]) return null;          // fehlendes Rechenzeichen
+    if (!m[2] && !m[3]) return null;           // nur ein Vorzeichen
+    const v = {}; const varRe = /([a-z])([²³⁴]?)/g; let vm;
+    while ((vm = varRe.exec(m[3]))) {
+      const e = vm[2] ? { '²': 2, '³': 3, '⁴': 4 }[vm[2]] : 1;
+      if (v[vm[1]]) issues.add('pow');
+      v[vm[1]] = (v[vm[1]] || 0) + e;
+    }
+    let c = m[2] ? parseInt(m[2], 10) : 1;
+    if (m[2] && c === 1 && m[3]) issues.add('one');
+    if (m[2] && c === 0 && (m[3] || monos.length || pos + m[0].length < s.length)) issues.add('zero');
+    monos.push(M(m[1] === '−' ? -c : c, v));
+    pos += m[0].length; first = false;
+  }
+  const keys = monos.filter(x => !x.c.isZero()).map(x => mkey(x.v));
+  if (new Set(keys).size < keys.length) issues.add('like');
+  return { monos: collectM(monos), issues };
+}
+function checkTerm(input, task) {
+  const r = parseTermInput(input);
+  if (!r) return { status: 'invalid' };
+  const want = task.result, got = r.monos;
+  const same = got.length === want.length && got.every(g => want.some(w => mkey(w.v) === mkey(g.v) && w.c.eq(g.c)));
+  if (!same) return { status: 'bad' };
+  if (r.issues.size) {
+    const msg = r.issues.has('like') ? 'Gleichartige Terme kommen noch mehrfach vor.'
+      : r.issues.has('pow') ? 'Gleiche Variablen in einem Produkt als Potenz schreiben, z. B. <i>a</i>² statt <i>a</i><i>a</i>.'
+      : r.issues.has('one') ? 'Den Faktor 1 lässt man weg: <i>a</i> statt 1<i>a</i>.'
+      : 'Summanden mit 0 lässt man weg.';
+    return { status: 'almost', msg };
+  }
+  return { status: 'ok' };
+}
+
+// ---------- Generatoren ----------
+const VSETS1 = ['a', 'x', 'b', 'y'], VSETS2 = [['a', 'b'], ['x', 'y']];
+const sgn = p => chance(p) ? -1 : 1;
+const cf = (lo, hi, pNeg = 0.35) => rnd(lo, hi) * sgn(pNeg);
+const V = (x, e = 1) => ({ [x]: e });
+
+const TGEN = {
+  1() { // eine Variable, addieren/subtrahieren, teils mit Zahlen
+    const x = pick(VSETS1), n = rnd(3, 5), ms = [];
+    for (let i = 0; i < n; i++) ms.push(M(cf(1, 12, i ? 0.45 : 0.2), V(x)));
+    if (chance(0.5)) for (let i = 0, k = rnd(1, 2); i < k; i++) ms.splice(rnd(1, ms.length), 0, M(cf(1, 15, 0.4)));
+    return ms.map(MO);
+  },
+  2() { // mehrere Variablen, auch a² und ab als eigene Sorte
+    const [x, y] = pick(VSETS2), kinds = [V(x), { [y]: 1 }];
+    if (chance(0.5)) kinds.push(pick([V(x, 2), { [x]: 1, [y]: 1 }, V(y, 2)]));
+    if (chance(0.4)) kinds.push({});
+    const ms = [];
+    kinds.forEach(v => { for (let i = 0, k = rnd(1, 3); i < k; i++) ms.push(M(cf(1, 12, 0.4), v)); });
+    shuffle(ms);
+    if (ms[0].c.isNeg() && chance(0.7)) ms[0] = M(ms[0].c.neg(), ms[0].v);
+    if (ms.length < 4) return null;
+    return ms.map(MO);
+  },
+  3() { // Monome multiplizieren
+    const [x, y] = pick(VSETS2);
+    const fac = () => {
+      const v = {}; v[x] = rnd(0, 2); if (chance(0.6)) v[y] = rnd(1, 2); if (!v[x] && !v[y]) v[x] = 1;
+      return M(chance(0.15) ? sgn(0.3) : cf(2, 9, 0.3), v);
+    };
+    if (chance(0.75)) {
+      const f = rnd(1, 4) === 1 ? [fac(), fac(), fac()] : [fac(), fac()];
+      const r = tPartMonos(MM(1, f))[0];
+      if (Object.values(r.v).some(e => e > 3) || Math.abs(r.c.n) > 150) return null;
+      return [MM(1, f)];
+    }
+    // Summe zweier Produkte mit gleichartigem Ergebnis
+    const a = fac(), b = fac(), r = mmul(a, b);
+    if (Object.values(r.v).some(e => e > 3)) return null;
+    const keys = Object.keys(r.v).filter(k => r.v[k]);
+    const k = pick(keys), c = M(cf(1, 6, 0), { ...r.v, [k]: r.v[k] - 1 }), d = M(cf(1, 6, 0.3), V(k));
+    if (!Object.keys(c.v).length && !Object.keys(d.v).length) return null;
+    return [MM(1, [a, b]), MM(sgn(0.5), [c, d])];
+  },
+  4() { // Plus- und Minusklammern
+    const vs = chance(0.5) ? [pick(VSETS1)] : pick(VSETS2);
+    const term = () => M(cf(1, 9, 0.4), chance(0.75) ? V(pick(vs)) : {});
+    const inner = () => { const i = [term(), term()]; if (chance(0.3)) i.push(term()); return new Set(i.map(m => mkey(m.v))).size < i.length ? null : i; };
+    const parts = [MO(M(cf(1, 9, 0.2), V(vs[0])))];
+    const nb = rnd(1, 2);
+    for (let i = 0; i < nb; i++) { const inn = inner(); if (!inn) return null; parts.push(BR(M(i === 0 || chance(0.6) ? -1 : 1), inn)); }
+    if (chance(0.6)) parts.push(MO(term()));
+    if (chance(0.3)) parts.push(parts.shift());
+    return parts;
+  },
+  5() { // Faktor vor der Klammer
+    const vs = chance(0.5) ? [pick(VSETS1)] : pick(VSETS2), x = vs[0];
+    const term = (pc = 0.7) => M(cf(1, 9, 0.4), chance(pc) ? V(pick(vs)) : {});
+    const fac = () => chance(0.3) ? M(cf(1, 5, 0.35), V(x)) : M(cf(2, 9, 0.4));
+    const br = () => { const i = [term(0.8), term(0.4)]; return mkey(i[0].v) === mkey(i[1].v) ? null : BR(fac(), i); };
+    const b1 = br(); if (!b1) return null;
+    const parts = [b1];
+    if (chance(0.5)) { const b2 = br(); if (!b2) return null; parts.push(b2); }
+    if (chance(0.8)) parts.splice(rnd(0, parts.length), 0, MO(term(0.8)));
+    if (b1.f.v[x] && chance(0.5)) parts.push(MO(M(cf(1, 6, 0.4), V(x, 2))));
+    return parts;
+  },
+  6() { // Klammer mal Klammer
+    const two = chance(0.4), [x, y] = pick(VSETS2), v1 = V(x), v2 = two ? V(y) : {};
+    const bin = () => [M(chance(0.6) ? 1 : rnd(2, 4), v1), M(cf(1, 9, 0.45), v2)];
+    const p = PRD(1, bin(), bin());
+    if (isBinom3(p)) return null;
+    const r = rnd(1, 4);
+    if (r === 1) return [p, MO(M(cf(1, 9, 0.4), chance(0.5) ? V(x) : V(x, 2)))];
+    if (r === 2) return [MO(M(rnd(1, 3), V(x, 2))), PRD(-1, p.a, p.b)];
+    return [p];
+  },
+  7() { // gemischt
+    const [x, y] = pick(VSETS2), two = chance(0.4);
+    const t = () => M(cf(1, 9, 0.4), two && chance(0.4) ? V(y) : V(x));
+    const c = () => M(cf(1, 9, 0.4), two ? V(y) : {});
+    const opts = [
+      () => BR(chance(0.3) ? M(cf(1, 4, 0.4), V(x)) : M(cf(2, 7, 0.45)), [M(cf(1, 9, 0.3), V(x)), c()]),
+      () => PRD(chance(0.25) ? -1 : 1, [M(rnd(1, 3), V(x)), c()], [M(1, V(x)), c()]),
+      () => MM(sgn(0.4), [M(cf(1, 6, 0.2), V(x)), M(cf(2, 6, 0.3), chance(0.5) ? V(x) : V(y))]),
+      () => BR(M(-1), [M(cf(1, 9, 0.3), V(x)), c()]),
+      () => MO(M(cf(1, 9, 0.4), chance(0.5) ? V(x, 2) : V(x))),
+    ];
+    const n = rnd(2, 3), parts = [];
+    for (let i = 0; i < n; i++) parts.push(pick(opts)());
+    if (parts.every(p => p.t === 'mono') || parts.filter(p => p.t !== 'mono').length < 1) return null;
+    if (parts[0].t === 'br' && parts[0].f.c.isNeg() && Object.keys(parts[0].f.v).length === 0 && parts[0].f.c.abs().isOne()) parts.push(parts.shift());
+    return parts;
+  },
+  8() { // mit binomischen Formeln
+    const [x, y] = pick(VSETS2), two = chance(0.35);
+    const bin = (neg) => [M(chance(0.7) ? 1 : rnd(2, 3), V(x)), M(rnd(1, 9) * (neg ? -1 : 1), two ? V(y) : {})];
+    const sq = (k = 1) => SQR(k, bin(chance(0.5)));
+    switch (rnd(1, 5)) {
+      case 1: { const b = bin(false); return [sq(), PRD(-1, b, [b[0], M(b[1].c.neg(), b[1].v)])]; }
+      case 2: { const s = sq(); return [s, MO(M(cf(1, 12, 0.5), two ? { [x]: 1, [y]: 1 } : V(x)))]; }
+      case 3: return [SQR(rnd(2, 3) * sgn(0.2), bin(chance(0.5))), BR(M(-rnd(1, 4), V(x)), [M(1, V(x)), M(cf(1, 6, 0.4), two ? V(y) : {})])];
+      case 4: { const b = bin(false); return [SQR(1, b), SQR(-1, [b[0], M(b[1].c.neg(), b[1].v)])]; }
+      case 5: { const s1 = sq(), s2 = SQR(-1, bin(chance(0.5))); return [s1, s2]; }
+    }
+  },
+};
+
+const TERM_LEVELS = [
+  { id: 1, title: 'Addieren & Subtrahieren', ex: '3<i>a</i> + 5<i>a</i> − 2<i>a</i>', prompt: 'Fasse zusammen.' },
+  { id: 2, title: 'Mehrere Variablen', ex: '3<i>a</i> + 2<i>b</i> − <i>a</i> + 4<i>b</i>', prompt: 'Fasse zusammen.' },
+  { id: 3, title: 'Terme multiplizieren', ex: '3<i>a</i> · 4<i>ab</i>', prompt: 'Multipliziere und vereinfache.' },
+  { id: 4, title: 'Plus- und Minusklammern', ex: '5<i>x</i> − (2<i>x</i> − 3)', prompt: 'Löse die Klammern auf und fasse zusammen.' },
+  { id: 5, title: 'Faktor vor der Klammer', ex: '3(2<i>x</i> − 4) + 5<i>x</i>', prompt: 'Multipliziere aus und fasse zusammen.' },
+  { id: 6, title: 'Klammer mal Klammer', ex: '(<i>a</i> + 3)(2<i>a</i> − 1)', prompt: 'Multipliziere aus und fasse zusammen.' },
+  { id: 7, title: 'Gemischt', ex: '2<i>x</i>(<i>x</i> − 3) − (<i>x</i> + 1)(<i>x</i> − 2)', prompt: 'Vereinfache so weit wie möglich.' },
+  { id: 8, title: 'Gemischt mit Binomen', ex: '(<i>a</i> + 3)² − (<i>a</i> − 1)(<i>a</i> + 1)', prompt: 'Vereinfache so weit wie möglich.' },
+];
+
+function tMaxAbs(parts) {
+  let m = 0; const ch = x => { m = Math.max(m, Math.abs(x.c.n)); };
+  for (const p of parts) {
+    if (p.t === 'mono') ch(p.m); else if (p.t === 'br') { ch(p.f); p.inner.forEach(ch); }
+    else if (p.t === 'sq') p.inner.forEach(ch); else if (p.t === 'prod') { p.a.forEach(ch); p.b.forEach(ch); } else p.f.forEach(ch);
+  }
+  return m;
+}
+function tVars(parts) {
+  const s = new Set(); const add = m => Object.keys(m.v).forEach(k => s.add(k));
+  for (const p of parts) tPartMonos(p).forEach(add);
+  parts.forEach(p => { if (p.t === 'mono') add(p.m); if (p.t === 'br') { add(p.f); p.inner.forEach(add); } if (p.t === 'sq') p.inner.forEach(add); if (p.t === 'prod') { p.a.forEach(add); p.b.forEach(add); } if (p.t === 'mm') p.f.forEach(add); });
+  return [...s].sort();
+}
+function makeTermTask(level) {
+  for (let i = 0; i < 500; i++) {
+    let parts; try { parts = TGEN[level](); } catch (e) { parts = null; }
+    if (!parts || !parts.length) continue;
+    if (tMaxAbs(parts) > 15) continue;
+    const res = solveTerm(parts);
+    if (res.rows.length < 2) continue;                                   // muss etwas zu tun geben
+    const want = tNormal(parts);
+    if (plainMonos(want) !== plainMonos(res.result)) continue;          // Lösungsweg muss stimmen
+    if (!want.length && !chance(0.05)) continue;                         // Ergebnis 0 nur selten
+    if (want.some(m => Math.abs(m.c.n) > 200)) continue;
+    return { level, parts, html: tExprHTML(parts), rows: res.rows, result: want, vars: tVars(parts) };
+  }
+  throw new Error('Keine Termaufgabe für Stufe ' + level);
+}
+
+if (typeof module !== 'undefined') module.exports = { M, solveTerm, makeTermTask, checkTerm, parseTermInput, plainMonos, monosHTML, tNormal, TERM_LEVELS, TGEN };
 
 </script>
 <script>
@@ -510,11 +847,12 @@ if (typeof module !== 'undefined') module.exports = { Q, solve, makeTask, parseA
 //  Oberfläche
 // ================================================================
 const TOPICS = [
-  { id: 'gl', title: 'Gleichungen lösen', sub: '7 Stufen · mit Lösungsweg', ico: '<i>x</i>=?', active: true },
-  { id: 'terme', title: 'Terme zusammenfassen', sub: 'kommt bald', ico: '3<i>a</i>+<i>a</i>' },
-  { id: 'binom', title: 'Binomische Formeln', sub: 'kommt bald', ico: '(<i>a</i>+<i>b</i>)²' },
-  { id: 'np', title: 'Satz vom Nullprodukt', sub: 'kommt bald', ico: '<i>a</i>·<i>b</i>=0' },
+  { id: 'terme', title: 'Terme zusammenfassen', ico: '3<i>a</i>+<i>a</i>', levels: TERM_LEVELS, make: makeTermTask, mode: 'term', prompt: lv => lv.prompt },
+  { id: 'binom', title: 'Binomische Formeln', ico: '(<i>a</i>+<i>b</i>)²', soon: true },
+  { id: 'gl', title: 'Gleichungen lösen', ico: '<i>x</i>=?', levels: LEVELS, make: makeTask, mode: 'set', prompt: () => 'Bestimme die Lösungsmenge.' },
+  { id: 'np', title: 'Satz vom Nullprodukt', ico: '<i>a</i>·<i>b</i>=0', soon: true },
 ];
+const topicById = id => TOPICS.find(t => t.id === id && !t.soon);
 const STORE_KEY = 'mathe-trainer-v1';
 function loadStats() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
 function saveStats(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { } }
@@ -524,12 +862,18 @@ const GOAL = 5; // so viele beim ersten Versuch richtig = Stufe geschafft
 
 const app = document.getElementById('app');
 const $ = sel => app.querySelector(sel);
+const bind = () => {
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => action(b.dataset.a));
+};
 
 // ---------- Router ----------
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
-  if (h[0] === 'gl' && h[1]) return showTask(+h[1]);
-  if (h[0] === 'gl') return showLevels();
+  const tp = topicById(h[0]);
+  if (tp && h[1]) return showTask(tp, +h[1]);
+  if (tp) return showLevels(tp);
   showHome();
 }
 window.addEventListener('hashchange', route);
@@ -543,85 +887,97 @@ function showHome() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   app.innerHTML = `
     <div class="hero"><h1>Mathe-Trainer</h1><p>Wähle ein Thema zum Üben.</p></div>
-    ${TOPICS.map(t => `<button class="tile" ${t.active ? `data-go="#/${t.id}"` : 'disabled'}>
-        <span class="ico math"><span>${t.ico}</span></span><span><b>${t.title}</b><small>${t.sub}</small></span>${t.active ? '<span class="arrow">›</span>' : ''}</button>`).join('')}
+    ${TOPICS.map(t => `<button class="tile" ${t.soon ? 'disabled' : `data-go="#/${t.id}"`}>
+        <span class="ico math"><span>${t.ico}</span></span><span><b>${t.title}</b><small>${t.soon ? 'kommt bald' : t.levels.length + ' Stufen · mit Lösungsweg'}</small></span>${t.soon ? '' : '<span class="arrow">›</span>'}</button>`).join('')}
     ${isStandalone() ? '' : `<div class="install"><b>📲 Als App speichern</b>
       ${ios ? 'In Safari unten auf <b style="display:inline">Teilen</b> tippen, dann <b style="display:inline">„Zum Home-Bildschirm“</b>.'
             : 'Im Browser-Menü <b style="display:inline">⋮</b> auf <b style="display:inline">„App installieren“</b> bzw. „Zum Startbildschirm hinzufügen“ tippen.'}
       Danach funktioniert der Trainer auch ohne Internet.
       ${deferredPrompt ? '<br><button id="inst">Jetzt installieren</button>' : ''}</div>`}`;
-  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  bind();
   const ib = $('#inst'); if (ib) ib.onclick = async () => { deferredPrompt.prompt(); deferredPrompt = null; };
 }
 
 // ---------- Stufenliste ----------
-function showLevels() {
+function showLevels(tp) {
   app.innerHTML = `
-    <div class="top"><button class="back" aria-label="Zurück" data-go="#/">‹</button><h1>Gleichungen lösen<span class="sub">Wähle eine Stufe</span></h1></div>
-    ${LEVELS.map(l => { const s = statFor('gl', l.id); const done = s.first >= GOAL;
-      return `<button class="level ${done ? 'done' : ''}" data-go="#/gl/${l.id}"><span class="num">${done ? '✓' : l.id}</span>
+    <div class="top"><button class="back" aria-label="Zurück" data-go="#/">‹</button><h1>${tp.title}<span class="sub">Wähle eine Stufe</span></h1></div>
+    ${tp.levels.map(l => { const s = statFor(tp.id, l.id); const done = s.first >= GOAL;
+      return `<button class="level ${done ? 'done' : ''}" data-go="#/${tp.id}/${l.id}"><span class="num">${done ? '✓' : l.id}</span>
         <span><b>${l.title}</b><span class="ex math">${l.ex}</span></span>
         <span class="prog">${s.done ? `${s.first} von ${s.done}<br>richtig` : ''}</span></button>`; }).join('')}
     <button class="reset" id="reset">Fortschritt zurücksetzen</button>`;
-  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  bind();
   const rb = $('#reset');
   rb.onclick = () => {
-    if (rb.dataset.sure) { stats = {}; saveStats(stats); cur = null; showLevels(); }
+    if (rb.dataset.sure) { stats = {}; saveStats(stats); cur = null; showLevels(tp); }
     else { rb.dataset.sure = '1'; rb.textContent = 'Wirklich alles löschen? Zum Bestätigen nochmal tippen.'; }
   };
 }
 
 // ---------- Aufgabe ----------
-let cur = null; // {level, task, input, state:'input'|'ok'|'bad', tries, showSteps, msg}
-function newTask(level) { cur = { level, task: makeTask(level), input: '', state: 'input', tries: 0, showSteps: false, msg: '' }; }
-function showTask(level) {
-  if (!LEVELS.find(l => l.id === level)) return go('#/gl');
-  if (!cur || cur.level !== level) newTask(level);
+let cur = null; // {tp, level, task, input, state:'input'|'ok'|'bad'|'almost', tries, showSteps, msg, hint}
+function newTask(tp, level) { cur = { tp, level, task: tp.make(level), input: '', state: 'input', tries: 0, showSteps: false, msg: '', hint: '' }; }
+function showTask(tp, level) {
+  if (!tp.levels.find(l => l.id === level)) return go('#/' + tp.id);
+  if (!cur || cur.tp !== tp || cur.level !== level) newTask(tp, level);
   renderTask();
 }
 function inputHTML() {
-  const s = cur.input;
-  const caret = cur.state === 'input' ? '<span class="cursor"></span>' : '';
+  const s = cur.input, caret = cur.state === 'input' ? '<span class="cursor"></span>' : '';
+  if (cur.tp.mode === 'term') {
+    const shown = s.replace(/-/g, '−').replace(/(.)([+−])/g, '$1 $2 ').replace(/([a-z])/g, '<i>$1</i>');
+    return shown + caret;
+  }
   if (s === '∅') return `<i>L</i>&nbsp;=&nbsp;{ }${caret}`;
   if (s === 'ℚ') return `<i>L</i>&nbsp;=&nbsp;ℚ${caret}`;
-  const shown = s.replace(/-/g, '−').replace(/;/g, ';&nbsp;');
-  return `<i>L</i>&nbsp;=&nbsp;{${shown}${caret}}`;
+  return `<i>L</i>&nbsp;=&nbsp;{${s.replace(/-/g, '−').replace(/;/g, ';&nbsp;')}${caret}}`;
+}
+function keysHTML() {
+  const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
+  if (cur.tp.mode === 'term') {
+    const vars = cur.task.vars.slice(0, 4);
+    return `<div class="keys k5">
+      ${K('7')}${K('8')}${K('9')}${K('+')}${K('del', '⌫', 'k2')}
+      ${K('4')}${K('5')}${K('6')}${K('-', '−')}${K('clr', 'C', 'k2')}
+      ${K('1')}${K('2')}${K('3')}${K('²', '<span class="box">□</span>²', 'pow')}${K('³', '<span class="box">□</span>³', 'pow')}
+      ${K('0')}${vars.map(v => K(v, `<i>${v}</i>`, 'var')).join('')}${'<span></span>'.repeat(4 - vars.length)}
+      <button class="go wide" data-k="ok">Prüfen</button></div>`;
+  }
+  return `<div class="keys">
+    ${K('7')}${K('8')}${K('9')}${K('del', '⌫', 'k2')}
+    ${K('4')}${K('5')}${K('6')}${K('-', '−')}
+    ${K('1')}${K('2')}${K('3')}${K(';')}
+    ${K(',')}${K('0')}${K('/')}${K('clr', 'C', 'k2')}
+    ${K('∅', '{ }')}${K('ℚ')}<button class="go" data-k="ok">Prüfen</button></div>`;
 }
 function renderTask() {
-  const lv = LEVELS.find(l => l.id === cur.level), st = statFor('gl', cur.level), t = cur.task;
-  const locked = cur.state === 'ok' || (cur.state === 'bad');
+  const tp = cur.tp, lv = tp.levels.find(l => l.id === cur.level), st = statFor(tp.id, cur.level), t = cur.task;
+  const term = tp.mode === 'term', open = cur.state === 'input';
   app.innerHTML = `
-    <div class="top"><button class="back" aria-label="Zurück" data-go="#/gl">‹</button>
+    <div class="top"><button class="back" aria-label="Zurück" data-go="#/${tp.id}">‹</button>
       <h1>Stufe ${lv.id}<span class="sub">${lv.title}</span></h1><span class="pill">✓ ${st.first}/${st.done}</span></div>
     <div class="task">
-      <div class="q">Bestimme die Lösungsmenge.</div>
+      <div class="q">${tp.prompt(lv)}</div>
       <div class="eq math">${t.html}</div>
-      <div class="answer math ${cur.state === 'ok' ? 'ok' : cur.state === 'bad' ? 'bad' : ''}">${inputHTML()}</div>
-      ${cur.state === 'input' ? '<div class="hint">Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }</div>' : ''}
+      <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
+      ${open ? `<div class="hint">${term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. 3<i>a</i>² − 2<i>ab</i> + 5' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }'}</div>` : ''}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
     ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
     ${cur.state === 'bad' ? `<div class="fb bad"><span class="big">✘</span> Leider nicht richtig.</div>` : ''}
-    ${cur.state === 'input' ? `
-      <div class="keys">
-        ${['7','8','9'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button class="k2" data-k="del" aria-label="Löschen">⌫</button>
-        ${['4','5','6'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button data-k="-">−</button>
-        ${['1','2','3'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button data-k=";">;</button>
-        <button data-k=",">,</button><button data-k="0">0</button><button data-k="/">/</button><button class="k2" data-k="clr">C</button>
-        <button data-k="∅">{ }</button><button data-k="ℚ">ℚ</button><button class="go" data-k="ok">Prüfen</button>
-      </div>` : `
+    ${cur.state === 'almost' ? `<div class="fb almost"><span class="big">!</span><span>Fast! Das stimmt, ist aber noch nicht fertig. <span class="why">${cur.hint}</span></span></div>` : ''}
+    ${open ? keysHTML() : `
       <div class="actions">
-        ${cur.state === 'bad' ? '<button data-a="retry">↺ Nochmal</button>' : ''}
-        <button data-a="steps" class="${cur.state === 'ok' ? '' : ''}">${cur.showSteps ? 'Lösungsweg ▴' : 'Lösungsweg ▾'}</button>
+        ${cur.state !== 'ok' ? '<button data-a="retry">↺ Nochmal</button>' : ''}
+        <button data-a="steps">${cur.showSteps ? 'Lösungsweg ▴' : 'Lösungsweg ▾'}</button>
         <button data-a="next" class="primary ${cur.state === 'ok' ? '' : 'full'}">Nächste Aufgabe ›</button>
       </div>
-      ${cur.showSteps ? stepsHTML(t) : ''}`}`;
-  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
-  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
-  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => action(b.dataset.a));
-  fit($('.eq'), $('.eq'), 15); fit($('.steps'), $('.steps-scroll'), 12);
+      ${cur.showSteps ? (term ? termStepsHTML(t) : stepsHTML(t)) : ''}`}`;
+  bind();
+  fitAll();
 }
-// Schrift verkleinern, bis lange Gleichungen auf den Bildschirm passen
+// Schrift verkleinern, bis lange Terme auf den Bildschirm passen
 function fit(el, box, min) {
   if (!el || !box) return;
   el.style.fontSize = '';
@@ -629,13 +985,18 @@ function fit(el, box, min) {
   const wide = () => (el === box ? el.scrollWidth : el.offsetWidth) > box.clientWidth + 1;
   while (wide() && fs > min) { fs -= 0.5; el.style.fontSize = fs + 'px'; }
 }
-let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { fit($('.eq'), $('.eq'), 15); fit($('.steps'), $('.steps-scroll'), 12); }, 150); });
+function fitAll() { fit($('.eq'), $('.eq'), 14); fit($('.answer'), $('.answer'), 15); fit($('.steps'), $('.steps-scroll'), 12); }
+let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(fitAll, 150); });
 function stepsHTML(t) {
   const rows = t.rows.map(r => `<div class="l">${r.l}</div><div>=</div><div class="r">${r.r}</div>` +
     (r.op ? `<div class="op">${r.op}</div>` : '<div></div>') + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
   return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps">${rows}
     ${t.verdict ? `<div class="verdict">${t.verdict === 'wahre Aussage' ? 'Wahre Aussage – jede Zahl ist eine Lösung.' : 'Falsche Aussage – es gibt keine Lösung.'}</div>` : ''}
     <div class="res">${solHTML(t.sol)}</div></div></div></div>`;
+}
+function termStepsHTML(t) {
+  const rows = t.rows.map((r, i) => `<div>${i ? '=' : ''}</div><div class="r">${r.e}</div>` + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
+  return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps t">${rows}</div></div></div>`;
 }
 function press(k) {
   if (cur.state !== 'input') return;
@@ -646,36 +1007,48 @@ function press(k) {
   else if (k === 'clr') s = '';
   else if (k === '∅' || k === 'ℚ') s = k;
   else if (k === 'ok') return check();
-  else if (s.length < 40) s += k;
+  else if (s.length < 60) s += k;
   cur.input = s;
   renderTask();
 }
 function check() {
-  const ans = parseAnswer(cur.input);
-  if (!ans) {
-    cur.msg = cur.input.trim() ? 'Diese Eingabe kann ich nicht lesen. Beispiele: 4 &nbsp;·&nbsp; −2 &nbsp;·&nbsp; 3/4 &nbsp;·&nbsp; 2; −5' : 'Bitte gib zuerst eine Lösung ein.';
-    return renderTask();
+  const tp = cur.tp, empty = !cur.input.trim();
+  let status;
+  if (tp.mode === 'term') {
+    const r = empty ? { status: 'invalid' } : checkTerm(cur.input, cur.task);
+    status = r.status; cur.hint = r.msg || '';
+    if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst ein Ergebnis ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiel: 3<i>a</i>² − 2<i>ab</i> + 5';
+  } else {
+    const ans = parseAnswer(cur.input);
+    status = !ans ? 'invalid' : solEqual(ans, cur.task.sol) ? 'ok' : 'bad';
+    if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst eine Lösung ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiele: 4 &nbsp;·&nbsp; −2 &nbsp;·&nbsp; 3/4 &nbsp;·&nbsp; 2; −5';
   }
+  if (status === 'invalid') return renderTask();
   cur.tries++;
-  const ok = solEqual(ans, cur.task.sol);
-  cur.state = ok ? 'ok' : 'bad';
-  if (cur.tries === 1) { const st = statFor('gl', cur.level); st.done++; if (ok) st.first++; saveStats(stats); }
+  cur.state = status;
+  if (cur.tries === 1) { const st = statFor(tp.id, cur.level); st.done++; if (status === 'ok') st.first++; saveStats(stats); }
   renderTask();
 }
 function action(a) {
   if (a === 'retry') { cur.state = 'input'; cur.showSteps = false; }
   else if (a === 'steps') cur.showSteps = !cur.showSteps;
-  else if (a === 'next') newTask(cur.level);
+  else if (a === 'next') newTask(cur.tp, cur.level);
   renderTask();
   if (a === 'steps' && cur.showSteps) { const c = $('.steps-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   if (a === 'next') window.scrollTo(0, 0);
 }
 // Tastatur am Computer
+let powNext = false;
 document.addEventListener('keydown', e => {
-  if (!cur || !/^#\/gl\/\d/.test(location.hash)) return;
-  if (cur.state !== 'input') { if (e.key === 'Enter') action(cur.state === 'bad' ? 'retry' : 'next'); return; }
-  const map = { Backspace: 'del', Enter: 'ok', Escape: 'clr', '.': ',', ',': ',', '-': '-', '/': '/', ';': ';' };
-  const k = /^\d$/.test(e.key) ? e.key : map[e.key];
+  if (!cur || !/^#\/[a-z]+\/\d/.test(location.hash)) return;
+  if (cur.state !== 'input') { if (e.key === 'Enter') action(cur.state === 'ok' ? 'next' : 'retry'); return; }
+  const term = cur.tp.mode === 'term';
+  let k = null;
+  if (term && powNext && /^[23]$/.test(e.key)) k = e.key === '2' ? '²' : '³';
+  else if (/^\d$/.test(e.key)) k = e.key;
+  else if (term && cur.task.vars.includes(e.key)) k = e.key;
+  else k = ({ Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', ...(term ? { '+': '+', '²': '²', '³': '³' } : { '.': ',', ',': ',', '/': '/', ';': ';' }) })[e.key] || null;
+  powNext = term && e.key === '^';
   if (k) { e.preventDefault(); press(k); }
 });
 
