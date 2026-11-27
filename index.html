@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mathe-Trainer</title>
+<title>Terme und Gleichungen</title>
 <meta name="theme-color" content="#1f6f78">
 <meta name="description" content="Gleichungen, Terme und binomische Formeln üben – auch offline.">
 <link rel="manifest" href="manifest.json">
@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Mathe-Trainer">
+<meta name="apple-mobile-web-app-title" content="Terme und Gleichungen">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{
@@ -1131,13 +1131,13 @@ function isStandalone() { return (window.matchMedia && matchMedia('(display-mode
 function showHome() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   app.innerHTML = `
-    <div class="hero"><h1>Mathe-Trainer</h1><p>Wähle ein Thema zum Üben.</p></div>
+    <div class="hero"><h1>Terme und Gleichungen</h1><p>Wähle ein Thema zum Üben.</p></div>
     ${TOPICS.map(t => `<button class="tile" ${t.soon ? 'disabled' : `data-go="#/${t.id}"`}>
         <span class="ico math"><span>${t.ico}</span></span><span><b>${t.title}</b><small>${t.soon ? 'kommt bald' : t.levels.length + ' Stufen · mit Lösungsweg'}</small></span>${t.soon ? '' : '<span class="arrow">›</span>'}</button>`).join('')}
     ${isStandalone() ? '' : `<div class="install"><b>📲 Als App speichern</b>
       ${ios ? 'In Safari unten auf <b style="display:inline">Teilen</b> tippen, dann <b style="display:inline">„Zum Home-Bildschirm“</b>.'
             : 'Im Browser-Menü <b style="display:inline">⋮</b> auf <b style="display:inline">„App installieren“</b> bzw. „Zum Startbildschirm hinzufügen“ tippen.'}
-      Danach funktioniert der Trainer auch ohne Internet.
+      Danach funktioniert die App auch ohne Internet.
       ${deferredPrompt ? '<br><button id="inst">Jetzt installieren</button>' : ''}</div>`}`;
   bind();
   const ib = $('#inst'); if (ib) ib.onclick = async () => { deferredPrompt.prompt(); deferredPrompt = null; };
