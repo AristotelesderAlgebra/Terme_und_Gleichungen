@@ -277,9 +277,18 @@ function solve(left, right) {
     push(termsHTML(lin()), termsHTML(linR()));
   }
   if (!c.isZero()) {
-    last().op = opSub(c, 1);
-    a = a.sub(c); c = new Q(0);
-    push(termsHTML(lin()), termsHTML(linR()));
+    if (a.cmp(c) >= 0) { // x-Terme nach links: Koeffizient bleibt positiv (oder 0)
+      last().op = opSub(c, 1);
+      a = a.sub(c); c = new Q(0);
+      push(termsHTML(lin()), termsHTML(linR()));
+    } else { // x-Terme nach rechts, dann Seiten vertauschen
+      last().op = opSub(a, 1);
+      c = c.sub(a); a = new Q(0);
+      push(termsHTML(lin()), termsHTML(linR()));
+      last().note = 'Seiten vertauschen';
+      [a, b, c, d] = [c, d, a, b];
+      push(termsHTML(lin()), termsHTML(linR()));
+    }
   }
   if (a.isZero()) {
     const ok = b.eq(d);
