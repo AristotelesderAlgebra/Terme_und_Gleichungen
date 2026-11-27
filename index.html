@@ -124,6 +124,14 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .answer.almost{border-color:var(--warn); background:var(--warn-soft)}
 .steps.t{grid-template-columns:max-content max-content}
 .steps.t .r{padding-left:.1em}
+.np-rule{font-size:13px; color:var(--muted); font-style:italic; margin:.5em 2px .4em}
+.branches{display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px}
+.branch{display:inline-grid; grid-template-columns:max-content max-content max-content max-content; column-gap:.3em; row-gap:.3em; align-items:baseline;
+  font-family:var(--math); font-size:clamp(15px,4.4vw,19px); padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg)}
+.branch .l{text-align:right; white-space:nowrap} .branch .r{white-space:nowrap} .branch .op{color:var(--op); white-space:nowrap; padding-left:.4em}
+.oder{font-style:italic; color:var(--muted); font-size:14px}
+.steps-card > .steps{display:block}
+.nw{white-space:nowrap}
 .hidden{display:none !important}
 </style>
 </head>
@@ -502,7 +510,7 @@ function makeTask(level) {
   throw new Error('Kein gültiger Aufgabenvorschlag für Stufe ' + level);
 }
 
-if (typeof module !== 'undefined') module.exports = { MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+if (typeof module !== 'undefined') module.exports = { T, MUL, termsHTML, collect, coeffs, termBody, mulTerms, MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
 
 // ================================================================
 //  Mathe-Trainer – Aufgaben-Engine "Terme zusammenfassen"
@@ -839,7 +847,244 @@ function makeTermTask(level) {
   throw new Error('Keine Termaufgabe für Stufe ' + level);
 }
 
-if (typeof module !== 'undefined') module.exports = { M, solveTerm, makeTermTask, checkTerm, parseTermInput, plainMonos, monosHTML, tNormal, TERM_LEVELS, TGEN };
+if (typeof module !== 'undefined') module.exports = { SUP, mmul, monoBody, collectM, mulPoly, mkey, M, solveTerm, makeTermTask, checkTerm, parseTermInput, plainMonos, monosHTML, tNormal, TERM_LEVELS, TGEN };
+
+// ================================================================
+//  Mathe-Trainer – "Binomische Formeln"
+//  (nutzt Monome/Terme aus terms.js)
+// ================================================================
+function sqHTML(m) { // m² mit Klammern, wo nötig
+  const vk = Object.keys(m.v);
+  if (!vk.length) return numHTML(m.c) + '²';
+  if (m.c.abs().isOne() && vk.length === 1 && m.v[vk[0]] === 1) return monoBody(m) + '²';
+  return '(' + monoBody(m) + ')²';
+}
+const negM = m => M(m.c.neg(), m.v);
+const FORMULA = { 1: '<i>a</i>² + 2<i>ab</i> + <i>b</i>²', 2: '<i>a</i>² − 2<i>ab</i> + <i>b</i>²', 3: '<i>a</i>² − <i>b</i>²' };
+
+// Grundaufgabe: p, q Monome mit positiver Zahl; typ 1: (p+q)², 2: (p−q)², 3: (p+q)(p−q)
+function binomData(p, q, typ, swap3) {
+  const inner = typ === 2 ? [p, negM(q)] : [p, q];
+  const factHTML = typ === 3
+    ? (swap3 ? `(${monosHTML([p, negM(q)])})(${monosHTML([p, q])})` : `(${monosHTML([p, q])})(${monosHTML([p, negM(q)])})`)
+    : `(${monosHTML(inner)})²`;
+  const factPlain = typ === 3 ? `(${plainMonos([p, q])})(${plainMonos([p, negM(q)])})` : `(${plainMonos(inner)})²`;
+  const formulaRow = typ === 3
+    ? sqHTML(p) + ' − ' + sqHTML(q)
+    : sqHTML(p) + (typ === 1 ? ' + ' : ' − ') + '2 · ' + monoBody(p) + ' · ' + monoBody(q) + ' + ' + sqHTML(q);
+  const pp = mmul(p, p), qq = mmul(q, q), pq2 = mmul(M(typ === 1 ? 2 : -2), mmul(p, q));
+  const expanded = typ === 3 ? [pp, negM(qq)] : [pp, pq2, qq];       // Reihenfolge wie in der Formel
+  return { factHTML, factPlain, formulaRow, expanded, normal: collectM(expanded) };
+}
+
+function binomTask(level, p, q, typ, backward, swap3) {
+  const d = binomData(p, q, typ, swap3), name = typ + '. binomische Formel';
+  const rows = [];
+  if (!backward) {
+    rows.push({ e: d.factHTML, note: name });
+    rows.push({ e: d.formulaRow, note: 'ausrechnen' });
+    rows.push({ e: monosHTML(d.expanded), note: null });
+    if (rows[2].e === rows[1].e) { rows.pop(); rows[1].note = null; }
+    return { level, html: d.factHTML, rows, result: d.normal, vars: tVarsM([p, q]), factor: false, answer: plainMonos(d.normal), typ };
+  }
+  rows.push({ e: monosHTML(d.normal), note: 'als ' + FORMULA[typ] + ' schreiben' });
+  rows.push({ e: d.formulaRow, note: name + ' rückwärts' });
+  rows.push({ e: d.factHTML, note: null });
+  if (rows[1].e === rows[0].e) { rows.splice(1, 1); rows[0].note = name + ' rückwärts'; }
+  return { level, html: monosHTML(d.normal), rows, result: d.normal, vars: tVarsM([p, q]), factor: true, answer: d.factPlain, typ };
+}
+const tVarsM = ms => [...new Set(ms.flatMap(m => Object.keys(m.v)))].sort();
+
+// Eingabe als Produkt prüfen: (…)² oder (…)(…)
+function checkFactor(input, task) {
+  let s = input.replace(/\s+/g, '').replace(/-/g, '−').replace(/\^2/g, '²');
+  if (!s) return { status: 'invalid' };
+  const same = ms => ms.length === task.result.length && ms.every(g => task.result.some(w => mkey(w.v) === mkey(g.v) && w.c.eq(g.c)));
+  if (!s.includes('(') && !s.includes(')')) {
+    const r = parseTermInput(s); if (!r) return { status: 'invalid' };
+    return same(r.monos) ? { status: 'almost', msg: 'Das ist die ausmultiplizierte Form. Schreibe den Term als Produkt mit Klammern.' } : { status: 'bad' };
+  }
+  const re = /\(([^()]+)\)(²?)/y, factors = []; let pos = 0;
+  while (pos < s.length) { re.lastIndex = pos; const m = re.exec(s); if (!m) return { status: 'invalid' };
+    const r = parseTermInput(m[1]); if (!r) return { status: 'invalid' };
+    factors.push(r.monos); if (m[2]) factors.push(r.monos); pos += m[0].length; }
+  let prod = [M(1)]; for (const f of factors) prod = collectM(mulPoly(prod, f));
+  if (!same(prod)) return { status: 'bad' };
+  if (factors.length < 2 || factors.some(f => f.every(m => !Object.keys(m.v).length)))
+    return { status: 'almost', msg: 'Schreibe den Term als Produkt zweier Klammern bzw. als Quadrat einer Klammer.' };
+  return { status: 'ok' };
+}
+const checkBinom = (input, task) => task.factor ? checkFactor(input, task) : checkTerm(input, task);
+
+// ---------- Generatoren ----------
+const BVARS = ['x', 'a', 'b', 'y'];
+const BGEN = {
+  1() { // 1. und 2. Formel
+    const x = pick(BVARS), n = rnd(1, 12), typ = pick([1, 2]);
+    return chance(0.2) ? binomTask(1, M(n), M(1, { [x]: 1 }), typ) : binomTask(1, M(1, { [x]: 1 }), M(n), typ);
+  },
+  2() { // 3. Formel
+    const x = pick(BVARS), n = rnd(1, 12);
+    return chance(0.2) ? binomTask(2, M(n), M(1, { [x]: 1 }), 3, false, chance(0.5)) : binomTask(2, M(1, { [x]: 1 }), M(n), 3, false, chance(0.5));
+  },
+  3() { // mit Koeffizienten, auch zwei Variablen
+    const [x, y] = pick([['a', 'b'], ['x', 'y']]);
+    const p = M(rnd(1, 5), { [x]: 1 }), q = chance(0.5) ? M(rnd(1, 9), { [y]: 1 }) : M(rnd(1, 9));
+    if (p.c.isOne() && (q.c.isOne() || !Object.keys(q.v).length && chance(0.7))) return null;
+    return binomTask(3, p, q, pick([1, 2, 3]), false, chance(0.5));
+  },
+  4() { // rückwärts: faktorisieren
+    const [x, y] = pick([['a', 'b'], ['x', 'y']]), two = chance(0.25);
+    const p = M(chance(0.65) ? 1 : rnd(2, 4), { [x]: 1 }), q = two ? M(rnd(1, 5), { [y]: 1 }) : M(rnd(1, 10));
+    return binomTask(4, p, q, pick([1, 2, 3]), true, chance(0.5));
+  },
+  5() { // gemischt vorwärts und rückwärts
+    const t = chance(0.5) ? BGEN[3]() : BGEN[4]();
+    return t && { ...t, level: 5 };
+  },
+};
+const BINOM_LEVELS = [
+  { id: 1, title: '1. und 2. Formel', ex: '(<i>x</i> + 3)²,  (<i>a</i> − 5)²', prompt: 'Multipliziere mit der binomischen Formel aus.' },
+  { id: 2, title: '3. Formel', ex: '(<i>x</i> + 4)(<i>x</i> − 4)', prompt: 'Multipliziere mit der binomischen Formel aus.' },
+  { id: 3, title: 'Mit Koeffizienten', ex: '(2<i>a</i> − 5<i>b</i>)²', prompt: 'Multipliziere mit der binomischen Formel aus.' },
+  { id: 4, title: 'Rückwärts: faktorisieren', ex: '<i>x</i>² + 6<i>x</i> + 9 = (…)²', prompt: 'Schreibe als Produkt (faktorisiere).' },
+  { id: 5, title: 'Gemischt', ex: 'vorwärts und rückwärts', prompt: '' },
+];
+function makeBinomTask(level) {
+  for (let i = 0; i < 300; i++) {
+    let t; try { t = BGEN[level](); } catch (e) { t = null; }
+    if (t) { t.prompt = t.factor ? 'Schreibe als Produkt (faktorisiere).' : 'Multipliziere mit der binomischen Formel aus.'; return t; }
+  }
+  throw new Error('Keine Binom-Aufgabe für Stufe ' + level);
+}
+
+if (typeof module !== 'undefined') module.exports = { makeBinomTask, checkBinom, checkFactor, BINOM_LEVELS };
+
+// ================================================================
+//  Mathe-Trainer – "Satz vom Nullprodukt" (Klasse 8: nur lineare Faktoren)
+//  (nutzt T, MUL, solve, termsHTML, sideHTML, coeffs, partTerms … aus engine.js)
+// ================================================================
+// Faktor: { a, b } bedeutet a·x + b  (a ≠ 0); flip: Zahl zuerst anzeigen
+const lin = (a, b, flip) => ({ a, b, flip });
+function factorTerms(f) {
+  const t = [T(f.a, 1)]; if (f.b) t.push(T(f.b));
+  return f.flip && f.b ? t.reverse() : t;
+}
+function productHTML(fs) {
+  return fs.map(f => (f.b === 0 && f.a === 1) ? '<i>x</i>' : '(' + termsHTML(factorTerms(f)) + ')').join('');
+}
+const rootOf = f => new Q(-f.b, f.a);
+
+// Lösungsweg: pre = Zeilen vor dem Satz vom Nullprodukt, branches = je Faktor eine Mini-Rechnung
+function npSolve(task) {
+  const branches = task.factors.map(f => solve(factorTerms(f), []).rows);
+  const vals = []; task.factors.forEach(f => { const r = rootOf(f); if (!vals.some(v => v.eq(r))) vals.push(r); });
+  return { branches, sol: { type: 'set', vals } };
+}
+
+// Umformen + ausklammern (Stufe 4/5): left/right sind Engine-Teile (T, MUL)
+function npPrepare(left, right) {
+  const rows = []; const push = (l, r) => rows.push({ l, r, op: null, note: null }); const last = () => rows[rows.length - 1];
+  push(sideHTML(left), sideHTML(right));
+  let L = left, R = right;
+  if ([...L, ...R].some(p => p.t === 'mul')) {
+    L = L.flatMap(p => p.t === 'mul' ? partTerms(p) : [p]); R = R.flatMap(p => p.t === 'mul' ? partTerms(p) : [p]);
+    last().note = 'ausmultiplizieren'; push(termsHTML(L), termsHTML(R));
+  }
+  const dupl = ts => new Set(ts.map(t => t.d)).size < ts.length;
+  if (dupl(L) || dupl(R)) { L = collect(L); R = collect(R); last().note = 'zusammenfassen'; push(termsHTML(L), termsHTML(R)); }
+  let [l0, l1, l2] = coeffs(L); const [r0, r1, r2] = coeffs(R);
+  const rt = [T(r2, 2), T(r1, 1), T(r0, 0)].filter(t => !t.c.isZero());
+  if (rt.length) {
+    last().op = '| ' + rt.map(t => (t.c.isNeg() ? '+ ' : MINUS + ' ') + termBody(t.c, t.d)).join(' ');
+    l0 = l0.sub(r0); l1 = l1.sub(r1); l2 = l2.sub(r2);
+    L = [T(l2, 2), T(l1, 1), T(l0, 0)].filter(t => !t.c.isZero());
+    push(termsHTML(L), '0');
+  }
+  if (!l0.isZero() || l2.isZero() || l1.isZero()) return null;  // muss a·x² + b·x = 0 sein
+  last().note = '<i>x</i> ausklammern';
+  // Faktor in der Reihenfolge der Summanden (z. B. 12x + 3x² → x(12 + 3x))
+  const inner = L.map(t => T(t.c, t.d - 1));
+  push(sideHTML([MUL(1, 1, inner)]), '0');
+  const flip = inner[0].d === 0;
+  return { rows, factors: [lin(1, 0), lin(l2.n / l2.d, l1.n / l1.d, flip)], a2: l2, a1: l1 };
+}
+
+// ---------- Generatoren ----------
+const NROOT = () => nz(-9, 9);
+function npFromFactors(level, fs) {
+  const roots = fs.map(rootOf);
+  if (roots.some(r => !r.isInt())) return null;
+  if (new Set(roots.map(r => r.key())).size < roots.length) return null;   // verschiedene Lösungen
+  const xi = fs.findIndex(f => f.a === 1 && f.b === 0); if (xi > 0) fs.unshift(fs.splice(xi, 1)[0]);
+  return { level, factors: fs, pre: [], html: productHTML(fs) + ' = 0' };
+}
+const NGEN = {
+  1() { // (x − r1)(x − r2) = 0
+    const fs = [lin(1, chance(0.15) ? 0 : -NROOT()), lin(1, -NROOT())];
+    return npFromFactors(1, fs);
+  },
+  2() { // mit Koeffizienten
+    const mk = (forceA) => { const r = NROOT(), a = forceA || pick([1, 1, 2, 3, 4, 5]) * (chance(0.15) ? -1 : 1); return lin(a, -a * r, chance(0.2)); };
+    const fs = [mk(pick([2, 3, 4, 5]) * (chance(0.15) ? -1 : 1)), mk()];
+    if (chance(0.5)) fs.reverse();
+    return npFromFactors(2, fs);
+  },
+  3() { // drei Faktoren
+    const mk = () => { const r = NROOT(), a = pick([1, 1, 1, 2, 3]); return lin(a, -a * r); };
+    const fs = chance(0.5) ? [lin(1, 0), mk(), mk()] : [mk(), mk(), mk()];
+    return npFromFactors(3, fs);
+  },
+  4() { // a·x² + b·x = 0  → x ausklammern
+    const r = NROOT(), a = rnd(1, 6) * (chance(0.25) ? -1 : 1), b = -a * r;
+    const left = chance(0.2) ? [T(b, 1), T(a, 2)] : [T(a, 2), T(b, 1)];
+    return npEquation(4, left, []);
+  },
+  5() { // erst umformen
+    const r = NROOT();
+    switch (rnd(1, 4)) {
+      case 1: case 2: { // a x² = b x   bzw.  a x² + c x = d x² + e x
+        const A = rnd(1, 5), B = -A * r;
+        if (chance(0.5)) return npEquation(5, [T(A, 2)], [T(-B, 1)]);
+        const d = rnd(1, 4), e = nz(-9, 9), c = B + e;
+        if (c === 0) return null;
+        return npEquation(5, [T(A + d, 2), T(c, 1)], [T(d, 2), T(e, 1)]);
+      }
+      case 3: { // x(x + k) = m x
+        const k = nz(-9, 9), m = k + r * -1; if (m === 0) return null;
+        return npEquation(5, [MUL(1, 1, [T(1, 1), T(k)])], [T(m, 1)]);
+      }
+      case 4: { // a x² + c = b x + c   (Konstanten heben sich weg)
+        const A = rnd(1, 4), B = -A * r, c = nz(-15, 15);
+        return npEquation(5, [T(A, 2), T(c)], [T(-B, 1), T(c)]);
+      }
+    }
+  },
+};
+function npEquation(level, left, right) {
+  const p = npPrepare(left, right); if (!p) return null;
+  const t = npFromFactors(level, p.factors); if (!t) return null;
+  t.factors = p.factors; // Reihenfolge wie beim Ausklammern (x zuerst)
+  return { ...t, pre: p.rows, html: sideHTML(left) + ' = ' + sideHTML(right), left, right };
+}
+const NP_LEVELS = [
+  { id: 1, title: 'Fertiges Produkt', ex: '(<i>x</i> − 2)(<i>x</i> + 5) = 0' },
+  { id: 2, title: 'Mit Koeffizienten', ex: '(2<i>x</i> − 6)(<i>x</i> + 1) = 0' },
+  { id: 3, title: 'Drei Faktoren', ex: '<i>x</i>(<i>x</i> − 3)(2<i>x</i> + 8) = 0' },
+  { id: 4, title: '<i>x</i> ausklammern', ex: '3<i>x</i>² + 12<i>x</i> = 0' },
+  { id: 5, title: 'Erst umformen', ex: '<i>x</i>² = 5<i>x</i>' },
+];
+function makeNPTask(level) {
+  for (let i = 0; i < 500; i++) {
+    let t; try { t = NGEN[level](); } catch (e) { t = null; }
+    if (!t) continue;
+    const s = npSolve(t);
+    return { ...t, ...s };
+  }
+  throw new Error('Keine Nullprodukt-Aufgabe für Stufe ' + level);
+}
+
+if (typeof module !== 'undefined') module.exports = { makeNPTask, NP_LEVELS, productHTML, rootOf };
 
 </script>
 <script>
@@ -847,10 +1092,10 @@ if (typeof module !== 'undefined') module.exports = { M, solveTerm, makeTermTask
 //  Oberfläche
 // ================================================================
 const TOPICS = [
-  { id: 'terme', title: 'Terme zusammenfassen', ico: '3<i>a</i>+<i>a</i>', levels: TERM_LEVELS, make: makeTermTask, mode: 'term', prompt: lv => lv.prompt },
-  { id: 'binom', title: 'Binomische Formeln', ico: '(<i>a</i>+<i>b</i>)²', soon: true },
-  { id: 'gl', title: 'Gleichungen lösen', ico: '<i>x</i>=?', levels: LEVELS, make: makeTask, mode: 'set', prompt: () => 'Bestimme die Lösungsmenge.' },
-  { id: 'np', title: 'Satz vom Nullprodukt', ico: '<i>a</i>·<i>b</i>=0', soon: true },
+  { id: 'terme', title: 'Terme zusammenfassen', ico: '3<i>a</i>+<i>a</i>', levels: TERM_LEVELS, make: makeTermTask, mode: 'term', check: checkTerm, steps: t => termStepsHTML(t), prompt: lv => lv.prompt },
+  { id: 'binom', title: 'Binomische Formeln', ico: '(<i>a</i>+<i>b</i>)²', levels: BINOM_LEVELS, make: makeBinomTask, mode: 'term', check: checkBinom, steps: t => termStepsHTML(t), prompt: (lv, t) => t.prompt },
+  { id: 'gl', title: 'Gleichungen lösen', ico: '<i>x</i>=?', levels: LEVELS, make: makeTask, mode: 'set', steps: t => stepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
+  { id: 'np', title: 'Satz vom Nullprodukt', ico: '<i>a</i>·<i>b</i>=0', levels: NP_LEVELS, make: makeNPTask, mode: 'set', steps: t => npStepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
 ];
 const topicById = id => TOPICS.find(t => t.id === id && !t.soon);
 const STORE_KEY = 'mathe-trainer-v1';
@@ -935,6 +1180,15 @@ function inputHTML() {
 }
 function keysHTML() {
   const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
+  if (cur.tp.mode === 'term' && cur.task.factor) {
+    const vars = cur.task.vars.slice(0, 3);
+    return `<div class="keys k5">
+      ${K('7')}${K('8')}${K('9')}${K('+')}${K('del', '⌫', 'k2')}
+      ${K('4')}${K('5')}${K('6')}${K('-', '−')}${K('clr', 'C', 'k2')}
+      ${K('1')}${K('2')}${K('3')}${K('(')}${K(')')}
+      ${K('0')}${K('²', '<span class="box">□</span>²', 'pow')}${vars.map(v => K(v, `<i>${v}</i>`, 'var')).join('')}${'<span></span>'.repeat(3 - vars.length)}
+      <button class="go wide" data-k="ok">Prüfen</button></div>`;
+  }
   if (cur.tp.mode === 'term') {
     const vars = cur.task.vars.slice(0, 4);
     return `<div class="keys k5">
@@ -958,10 +1212,10 @@ function renderTask() {
     <div class="top"><button class="back" aria-label="Zurück" data-go="#/${tp.id}">‹</button>
       <h1>Stufe ${lv.id}<span class="sub">${lv.title}</span></h1><span class="pill">✓ ${st.first}/${st.done}</span></div>
     <div class="task">
-      <div class="q">${tp.prompt(lv)}</div>
+      <div class="q">${tp.prompt(lv, t)}</div>
       <div class="eq math">${t.html}</div>
       <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
-      ${open ? `<div class="hint">${term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. 3<i>a</i>² − 2<i>ab</i> + 5' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }'}</div>` : ''}
+      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }'}</div>` : ''}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
     ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
@@ -973,7 +1227,7 @@ function renderTask() {
         <button data-a="steps">${cur.showSteps ? 'Lösungsweg ▴' : 'Lösungsweg ▾'}</button>
         <button data-a="next" class="primary ${cur.state === 'ok' ? '' : 'full'}">Nächste Aufgabe ›</button>
       </div>
-      ${cur.showSteps ? (term ? termStepsHTML(t) : stepsHTML(t)) : ''}`}`;
+      ${cur.showSteps ? tp.steps(t) : ''}`}`;
   bind();
   fitAll();
 }
@@ -998,6 +1252,16 @@ function termStepsHTML(t) {
   const rows = t.rows.map((r, i) => `<div>${i ? '=' : ''}</div><div class="r">${r.e}</div>` + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
   return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps t">${rows}</div></div></div>`;
 }
+function npStepsHTML(t) {
+  const row = r => `<div class="l">${r.l}</div><div>=</div><div class="r">${r.r}</div>` + (r.op ? `<div class="op">${r.op}</div>` : '<div></div>');
+  const pre = t.pre.length ? t.pre : [{ l: t.html.replace(/ = 0$/, ''), r: '0' }];
+  const top = pre.map(r => row(r) + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
+  const br = t.branches.map(rows => `<div class="branch">${rows.map(row).join('')}</div>`).join('<span class="oder">oder</span>');
+  return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps">${top}</div></div>
+    <div class="np-rule">⇣ Ein Produkt ist 0, wenn mindestens ein Faktor 0 ist:</div>
+    <div class="branches">${br}</div>
+    <div class="steps"><div class="res">${solHTML(t.sol)}</div></div></div>`;
+}
 function press(k) {
   if (cur.state !== 'input') return;
   cur.msg = '';
@@ -1015,9 +1279,9 @@ function check() {
   const tp = cur.tp, empty = !cur.input.trim();
   let status;
   if (tp.mode === 'term') {
-    const r = empty ? { status: 'invalid' } : checkTerm(cur.input, cur.task);
+    const r = empty ? { status: 'invalid' } : tp.check(cur.input, cur.task);
     status = r.status; cur.hint = r.msg || '';
-    if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst ein Ergebnis ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiel: 3<i>a</i>² − 2<i>ab</i> + 5';
+    if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst ein Ergebnis ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiel: ' + (cur.task.factor ? '(<i>x</i> + 3)²' : '3<i>a</i>² − 2<i>ab</i> + 5');
   } else {
     const ans = parseAnswer(cur.input);
     status = !ans ? 'invalid' : solEqual(ans, cur.task.sol) ? 'ok' : 'bad';
@@ -1047,7 +1311,7 @@ document.addEventListener('keydown', e => {
   if (term && powNext && /^[23]$/.test(e.key)) k = e.key === '2' ? '²' : '³';
   else if (/^\d$/.test(e.key)) k = e.key;
   else if (term && cur.task.vars.includes(e.key)) k = e.key;
-  else k = ({ Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', ...(term ? { '+': '+', '²': '²', '³': '³' } : { '.': ',', ',': ',', '/': '/', ';': ';' }) })[e.key] || null;
+  else k = ({ Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', ...(term ? { '+': '+', '²': '²', '³': '³', ...(cur.task.factor ? { '(': '(', ')': ')' } : {}) } : { '.': ',', ',': ',', '/': '/', ';': ';' }) })[e.key] || null;
   powNext = term && e.key === '^';
   if (k) { e.preventDefault(); press(k); }
 });
