@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mathe-Trainer</title>
+<meta name="theme-color" content="#1f6f78">
+<meta name="description" content="Gleichungen, Terme und binomische Formeln üben – auch offline.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mathe-Trainer">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{
+  --bg:#f4f1ea; --card:#ffffff; --ink:#1d2730; --muted:#6b7680; --line:#e3ddd2;
+  --accent:#1f6f78; --accent-ink:#ffffff; --accent-soft:#e2f0ef;
+  --ok:#2e7d4f; --ok-soft:#e3f3e8; --bad:#b3412f; --bad-soft:#fbe7e2; --op:#a5521a;
+  --key:#ffffff; --key-ink:#1d2730; --key2:#e9e4da;
+  --radius:16px;
+  --math: "STIX Two Text", "Cambria", "Times New Roman", "Noto Serif", serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#12171b; --card:#1b2227; --ink:#e8ecef; --muted:#97a2ab; --line:#2b343b;
+    --accent:#4fb3bd; --accent-ink:#0d1316; --accent-soft:#1d3336;
+    --ok:#6cc58f; --ok-soft:#18301f; --bad:#ef8a75; --bad-soft:#3a1f1a; --op:#f0a868;
+    --key:#232c32; --key-ink:#e8ecef; --key2:#2d373e;
+  }
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0; background:var(--bg); color:var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size:17px; line-height:1.4}
+body{min-height:100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
+.wrap{max-width:560px; margin:0 auto; padding:16px 16px 28px}
+.math{font-family:var(--math); white-space:nowrap}
+.math i{font-style:italic; padding-right:.04em}
+.fr{display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; font-size:.78em; line-height:1.05; margin:0 .08em}
+.fr>span:first-child{border-bottom:1px solid currentColor; padding:0 .15em}
+
+/* Kopfzeile */
+.top{display:flex; align-items:center; gap:10px; margin-bottom:14px; min-height:44px}
+.back{width:44px; height:44px; border-radius:12px; background:var(--card); border:1px solid var(--line); font-size:22px; display:grid; place-items:center; flex:none}
+.top h1{font-size:20px; margin:0; flex:1; line-height:1.2}
+.top .sub{display:block; font-size:13px; color:var(--muted); font-weight:500}
+.pill{font-size:14px; padding:6px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; white-space:nowrap}
+
+/* Startseite */
+.hero{padding:10px 2px 18px}
+.hero h1{font-size:28px; margin:0 0 4px; letter-spacing:-.01em}
+.hero p{margin:0; color:var(--muted)}
+.tile{display:flex; align-items:center; gap:14px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line);
+  border-radius:var(--radius); padding:16px; margin-bottom:12px}
+.tile .ico{width:52px; height:52px; border-radius:14px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center;
+  font-family:var(--math); font-size:17px; flex:none}
+.tile b{display:block; font-size:18px}
+.tile small{color:var(--muted); font-size:14px}
+.tile[disabled]{opacity:.55; cursor:default}
+.tile .arrow{margin-left:auto; color:var(--muted); font-size:22px}
+.install{margin-top:18px; padding:14px 16px; border-radius:var(--radius); background:var(--accent-soft); font-size:15px}
+.install b{display:block; margin-bottom:4px}
+.install button{margin-top:10px; background:var(--accent); color:var(--accent-ink); padding:10px 16px; border-radius:12px; font-weight:600}
+
+/* Stufenliste */
+.level{display:flex; align-items:center; gap:14px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line);
+  border-radius:var(--radius); padding:14px 16px; margin-bottom:10px}
+.level .num{width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-weight:700; background:var(--key2); flex:none}
+.level.done .num{background:var(--ok); color:#fff}
+.level b{display:block; font-size:16.5px}
+.level .ex{font-size:15px; color:var(--muted)}
+.level .prog{margin-left:auto; font-size:13px; color:var(--muted); text-align:right; white-space:nowrap}
+.reset{display:block; margin:18px auto 0; color:var(--muted); font-size:14px; text-decoration:underline}
+
+/* Aufgabe */
+.task{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px 16px 18px; margin-bottom:12px}
+.task .q{font-size:14px; color:var(--muted); margin-bottom:6px}
+.eq{font-size:26px; overflow-x:auto; padding:4px 0 6px; scrollbar-width:thin}
+.answer{display:flex; align-items:center; min-height:58px; margin-top:12px; padding:8px 14px; border-radius:12px; border:2px solid var(--accent); background:var(--bg);
+  font-size:24px; overflow-x:auto}
+.answer.ok{border-color:var(--ok); background:var(--ok-soft)}
+.answer.bad{border-color:var(--bad); background:var(--bad-soft)}
+.cursor{display:inline-block; width:2px; height:1.05em; background:var(--accent); vertical-align:-.15em; margin:0 1px; animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.hint{font-size:13px; color:var(--muted); margin-top:6px}
+
+.keys{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; user-select:none; -webkit-user-select:none}
+.keys button{height:54px; border-radius:12px; background:var(--key); color:var(--key-ink); border:1px solid var(--line); font-size:22px; font-family:var(--math);
+  box-shadow:0 1px 0 var(--line)}
+.keys button:active{transform:translateY(1px); filter:brightness(.95)}
+.keys .k2{background:var(--key2); font-family:inherit; font-size:18px}
+.keys .go{grid-column:span 2; background:var(--accent); color:var(--accent-ink); font-family:inherit; font-weight:700; font-size:19px; border-color:transparent}
+
+.fb{border-radius:var(--radius); padding:14px 16px; margin-bottom:12px; font-weight:600; display:flex; align-items:center; gap:10px}
+.fb.ok{background:var(--ok-soft); color:var(--ok)}
+.fb.bad{background:var(--bad-soft); color:var(--bad)}
+.fb.info{background:var(--key2); color:var(--ink); font-weight:500}
+.fb .big{font-size:24px}
+.actions{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px}
+.actions button{height:52px; border-radius:12px; font-weight:600; background:var(--card); border:1px solid var(--line)}
+.actions .primary{background:var(--accent); color:var(--accent-ink); border-color:transparent}
+.actions .full{grid-column:span 2}
+
+.steps-card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 12px; margin-bottom:12px}
+.steps-card h2{font-size:15px; margin:0 0 8px 4px; color:var(--muted); font-weight:600}
+.steps-scroll{overflow-x:auto; padding-bottom:4px}
+.steps{display:inline-grid; grid-template-columns:max-content max-content max-content max-content; column-gap:.35em; row-gap:.35em; font-family:var(--math); font-size:clamp(15px, 4.6vw, 21px); align-items:baseline; padding:0 2px}
+.steps .l{text-align:right; white-space:nowrap}
+.steps .r{white-space:nowrap}
+.steps .op{color:var(--op); white-space:nowrap; padding-left:.5em}
+.steps .note{grid-column:2/-1; font-family:system-ui,-apple-system,sans-serif; font-size:13px; color:var(--muted); font-style:italic; margin:-.15em 0 -.05em; white-space:nowrap}
+.steps .res{grid-column:1/-1; margin-top:.4em; padding-top:.4em; border-top:1px solid var(--line); font-weight:600}
+.steps .verdict{grid-column:1/-1; font-family:system-ui,-apple-system,sans-serif; font-size:14px; color:var(--muted)}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+// ================================================================
+//  Mathe-Trainer – Aufgaben-Engine "Gleichungen lösen"
+// ================================================================
+const MINUS = '−';
+
+// ---------- Bruchzahlen (exakt) ----------
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a || 1; }
+class Q {
+  constructor(n, d = 1) {
+    if (d === 0) throw new Error('Division durch 0');
+    if (d < 0) { n = -n; d = -d; }
+    const g = gcd(n, d); this.n = n / g; this.d = d / g;
+    if (this.n === 0) this.n = 0; // -0 vermeiden
+  }
+  static of(x) { return x instanceof Q ? x : new Q(x, 1); }
+  add(o) { o = Q.of(o); return new Q(this.n * o.d + o.n * this.d, this.d * o.d); }
+  sub(o) { o = Q.of(o); return new Q(this.n * o.d - o.n * this.d, this.d * o.d); }
+  mul(o) { o = Q.of(o); return new Q(this.n * o.n, this.d * o.d); }
+  div(o) { o = Q.of(o); return new Q(this.n * o.d, this.d * o.n); }
+  neg() { return new Q(-this.n, this.d); }
+  abs() { return new Q(Math.abs(this.n), this.d); }
+  isZero() { return this.n === 0; }
+  isOne() { return this.n === 1 && this.d === 1; }
+  isNeg() { return this.n < 0; }
+  isInt() { return this.d === 1; }
+  eq(o) { o = Q.of(o); return this.n === o.n && this.d === o.d; }
+  cmp(o) { o = Q.of(o); return this.n * o.d - o.n * this.d; }
+  key() { return this.n + '/' + this.d; }
+}
+
+// ---------- Zufall ----------
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const nz = (a, b) => { let v; do { v = rnd(a, b); } while (v === 0); return v; };
+const chance = p => Math.random() < p;
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// ---------- Darstellung ----------
+function numHTML(q) { // Betrag einer Zahl
+  q = Q.of(q).abs();
+  if (q.isInt()) return String(q.n);
+  return `<span class="fr"><span>${q.n}</span><span>${q.d}</span></span>`;
+}
+function signedNumHTML(q) { q = Q.of(q); return (q.isNeg() ? MINUS : '') + numHTML(q); }
+function varHTML(d) { return d === 0 ? '' : d === 1 ? '<i>x</i>' : '<i>x</i>²'; }
+function termBody(cAbs, d) { // Betrag des Terms ohne Vorzeichen
+  cAbs = Q.of(cAbs).abs();
+  if (d > 0 && cAbs.isOne()) return varHTML(d);
+  return numHTML(cAbs) + varHTML(d);
+}
+const T = (c, d = 0) => ({ t: 'term', c: Q.of(c), d });           // Term c·x^d
+const MUL = (fc, fd, inner) => ({ t: 'mul', f: { c: Q.of(fc), d: fd }, inner }); // f·(inner)
+const SQ = (k, inner) => ({ t: 'sq', k: Q.of(k), inner });          // k·(inner)²
+const PROD = (k, a, b) => ({ t: 'prod', k: Q.of(k), a, b });       // k·(a)(b)
+
+function joinSigned(items) { // items: [{neg, body}]
+  if (!items.length) return '0';
+  return items.map((it, i) => i === 0 ? (it.neg ? MINUS : '') + it.body : (it.neg ? ` ${MINUS} ` : ' + ') + it.body).join('');
+}
+function termsHTML(terms) { return joinSigned(terms.map(t => ({ neg: t.c.isNeg(), body: termBody(t.c, t.d) }))); }
+function factorPrefix(c, d) { // Vorfaktor vor Klammer (Betrag)
+  if (d === 0 && Q.of(c).abs().isOne()) return '';
+  return termBody(c, d);
+}
+function partSigned(p) {
+  switch (p.t) {
+    case 'term': return { neg: p.c.isNeg(), body: termBody(p.c, p.d) };
+    case 'mul': return { neg: p.f.c.isNeg(), body: factorPrefix(p.f.c, p.f.d) + '(' + termsHTML(p.inner) + ')' };
+    case 'sq': return { neg: p.k.isNeg(), body: factorPrefix(p.k, 0) + '(' + termsHTML(p.inner) + ')²' };
+    case 'prod': return { neg: p.k.isNeg(), body: factorPrefix(p.k, 0) + '(' + termsHTML(p.a) + ')(' + termsHTML(p.b) + ')' };
+  }
+}
+function sideHTML(parts) { return joinSigned(parts.map(partSigned)); }
+
+// ---------- Polynome (Grad ≤ 2) ----------
+function collect(terms) { // -> Normalform als Termliste (absteigender Grad)
+  const c = [new Q(0), new Q(0), new Q(0)];
+  for (const t of terms) c[t.d] = c[t.d].add(t.c);
+  const out = [];
+  for (let d = 2; d >= 0; d--) if (!c[d].isZero()) out.push(T(c[d], d));
+  return out;
+}
+function mulTerms(A, B) { const out = []; for (const a of A) for (const b of B) out.push(T(a.c.mul(b.c), a.d + b.d)); return out; }
+function coeffs(terms) { const c = [new Q(0), new Q(0), new Q(0)]; for (const t of terms) c[t.d] = c[t.d].add(t.c); return c; }
+function partTerms(p) { // vollständig ausmultipliziert
+  switch (p.t) {
+    case 'term': return [p];
+    case 'mul': return p.inner.map(t => T(t.c.mul(p.f.c), t.d + p.f.d));
+    case 'sq': return collect(mulTerms(p.inner, p.inner)).map(t => T(t.c.mul(p.k), t.d));
+    case 'prod': return collect(mulTerms(p.a, p.b)).map(t => T(t.c.mul(p.k), t.d));
+  }
+}
+function evalParts(parts, x) {
+  x = Q.of(x); let s = new Q(0);
+  for (const p of parts) for (const t of partTerms(p)) s = s.add(t.c.mul(t.d === 0 ? 1 : t.d === 1 ? x : x.mul(x)));
+  return s;
+}
+function isThirdBinom(p) {
+  if (p.t !== 'prod' || p.a.length !== 2 || p.b.length !== 2) return false;
+  return p.a[0].d === 1 && p.b[0].d === 1 && p.a[0].c.eq(p.b[0].c) && p.a[1].d === 0 && p.b[1].d === 0 && p.a[1].c.eq(p.b[1].c.neg());
+}
+
+// ---------- Lösungsweg ----------
+// Ergebnis: { rows: [{l, r, op, note}], sol: {type:'set', vals:[Q]} | {type:'empty'} | {type:'all'} }
+function solve(left, right) {
+  const rows = [];
+  let L = left, R = right;
+  const push = (l, r) => rows.push({ l, r, op: null, note: null });
+  push(sideHTML(L), sideHTML(R));
+  const last = () => rows[rows.length - 1];
+
+  // Stufe A: binomische Formeln / Klammer mal Klammer
+  const hasA = [...L, ...R].some(p => p.t === 'sq' || p.t === 'prod');
+  if (hasA) {
+    const onlyBinom = [...L, ...R].filter(p => p.t === 'sq' || p.t === 'prod').every(p => p.t === 'sq' || isThirdBinom(p));
+    const stA = parts => parts.flatMap(p => {
+      if (p.t !== 'sq' && p.t !== 'prod') return [p];
+      const inner = collect(p.t === 'sq' ? mulTerms(p.inner, p.inner) : mulTerms(p.a, p.b));
+      return p.k.isOne() ? inner : [MUL(p.k, 0, inner)];
+    });
+    L = stA(L); R = stA(R);
+    last().note = onlyBinom ? 'binomische Formel' : 'ausmultiplizieren';
+    push(sideHTML(L), sideHTML(R));
+  }
+  // Stufe B: Klammern auflösen
+  if ([...L, ...R].some(p => p.t === 'mul')) {
+    const stB = parts => parts.flatMap(p => p.t === 'mul' ? partTerms(p) : [p]);
+    L = stB(L); R = stB(R);
+    last().note = 'Klammern auflösen';
+    push(sideHTML(L), sideHTML(R));
+  }
+  // Stufe C: zusammenfassen (nur wenn gleichartige Terme mehrfach vorkommen)
+  const needs = terms => { const seen = new Set(); for (const t of terms) { if (seen.has(t.d) || t.c.isZero()) return true; seen.add(t.d); } return false; };
+  if (needs(L) || needs(R)) {
+    L = collect(L); R = collect(R);
+    last().note = 'zusammenfassen';
+    push(termsHTML(L), termsHTML(R));
+  }
+  let [b, a, a2] = coeffs(L), [d, c, c2] = coeffs(R);
+  const lin = () => { const t = []; if (!a.isZero()) t.push(T(a, 1)); if (!b.isZero()) t.push(T(b, 0)); return t; };
+  const linR = () => { const t = []; if (!c.isZero()) t.push(T(c, 1)); if (!d.isZero()) t.push(T(d, 0)); return t; };
+  const opSub = (q, deg) => '| ' + (Q.of(q).isNeg() ? '+ ' : MINUS + ' ') + termBody(q, deg);
+
+  // x² auf beiden Seiten
+  if (!a2.isZero() || !c2.isZero()) {
+    if (!a2.eq(c2)) throw new Error('quadratisch');
+    last().op = opSub(c2, 2);
+    a2 = c2 = new Q(0);
+    push(termsHTML(lin()), termsHTML(linR()));
+  }
+  // x nur rechts -> Seiten tauschen
+  if (a.isZero() && !c.isZero()) {
+    last().note = 'Seiten vertauschen';
+    [a, b, c, d] = [c, d, a, b];
+    push(termsHTML(lin()), termsHTML(linR()));
+  }
+  if (!c.isZero()) {
+    last().op = opSub(c, 1);
+    a = a.sub(c); c = new Q(0);
+    push(termsHTML(lin()), termsHTML(linR()));
+  }
+  if (a.isZero()) {
+    const ok = b.eq(d);
+    return { rows, sol: { type: ok ? 'all' : 'empty' }, verdict: ok ? 'wahre Aussage' : 'falsche Aussage' };
+  }
+  if (!b.isZero()) {
+    last().op = opSub(b, 0);
+    d = d.sub(b); b = new Q(0);
+    push(termsHTML(lin()), termsHTML(linR()));
+  }
+  if (!a.isOne()) {
+    if (a.isInt()) last().op = '| : ' + (a.isNeg() ? '(' + signedNumHTML(a) + ')' : numHTML(a));
+    else { const r = new Q(1).div(a); last().op = '| · ' + (r.isNeg() ? '(' + signedNumHTML(r) + ')' : numHTML(r)); }
+    d = d.div(a); a = new Q(1);
+    push(termsHTML(lin()), signedNumHTML(d));
+  }
+  return { rows, sol: { type: 'set', vals: [d] } };
+}
+
+function solHTML(sol) {
+  if (sol.type === 'empty') return '<i>L</i> = { }';
+  if (sol.type === 'all') return '<i>L</i> = ℚ';
+  const v = [...sol.vals].sort((p, q) => p.cmp(q));
+  return '<i>L</i> = {' + v.map(signedNumHTML).join('; ') + '}';
+}
+function solEqual(s1, s2) {
+  if (s1.type !== s2.type) return false;
+  if (s1.type !== 'set') return true;
+  const k = s => [...new Set(s.vals.map(v => v.key()))].sort().join('|');
+  return k(s1) === k(s2);
+}
+
+// ---------- Eingabe der Schüler ----------
+// Erlaubt: "3", "−2", "0,5", "3/4", mehrere mit ";" – sowie "∅" und "ℚ"/"R"
+function parseAnswer(str) {
+  str = str.replace(/-/g, MINUS).replace(/\./g, ',').trim();
+  if (str === '∅' || str === '{}') return { type: 'empty' };
+  if (str === 'ℚ' || str === 'ℝ') return { type: 'all' };
+  const parts = str.split(';').map(s => s.trim()).filter(s => s.length);
+  if (!parts.length) return null;
+  const vals = [];
+  for (const p of parts) {
+    let m;
+    if ((m = p.match(/^(−?)(\d+)(?:,(\d+))?$/))) {
+      const intPart = m[2], dec = m[3] || '';
+      let q = new Q(parseInt(intPart + dec, 10), Math.pow(10, dec.length));
+      if (m[1]) q = q.neg();
+      vals.push(q);
+    } else if ((m = p.match(/^(−?)(\d+)\/(\d+)$/))) {
+      const den = parseInt(m[3], 10); if (den === 0) return null;
+      let q = new Q(parseInt(m[2], 10), den); if (m[1]) q = q.neg();
+      vals.push(q);
+    } else return null;
+  }
+  return { type: 'set', vals };
+}
+
+// ---------- Generatoren ----------
+// Jeder Generator liefert {left, right, sol}. Die Engine rechnet den Lösungsweg
+// unabhängig davon aus; passt beides nicht zusammen, wird neu gewürfelt.
+const S = (s) => ({ type: 'set', vals: [Q.of(s)] });
+function withConst(left, right, s, maxAbs = 99) { // Konstante rechts so wählen, dass x = s Lösung ist
+  const r = evalParts(left, s).sub(evalParts(right, s));
+  if (!r.isInt() || Math.abs(r.n) > maxAbs) return null;
+  if (r.isZero() && !right.length) return null;
+  const R = r.isZero() && right.length ? right : [...right, T(r)];
+  return R;
+}
+const xs = () => rnd(1, 10) * (chance(0.35) ? -1 : 1); // Lösung
+
+const GEN = {
+  1() { // einschrittig
+    const s = rnd(-10, 15);
+    switch (rnd(1, 5)) {
+      case 1: case 2: { const a = nz(-15, 20); return { left: [T(1, 1), T(a)], right: [T(s + a)], sol: S(s) }; }
+      case 3: { const a = nz(-15, 20); return { left: [T(a), T(1, 1)], right: [T(s + a)], sol: S(s) }; }
+      case 4: { const a = rnd(2, 9) * (chance(0.25) ? -1 : 1); return { left: [T(a, 1)], right: [T(a * s)], sol: S(s) }; }
+      case 5: { const a = rnd(2, 9); return { left: [T(s * a)], right: [T(a, 1)], sol: S(s) }; }
+    }
+  },
+  2() { // zweischrittig
+    const s = xs(), a = rnd(2, 9) * (chance(0.25) ? -1 : 1), b = nz(-20, 20);
+    switch (rnd(1, 4)) {
+      case 1: case 2: return { left: [T(a, 1), T(b)], right: [T(a * s + b)], sol: S(s) };
+      case 3: return { left: [T(b), T(a, 1)], right: [T(a * s + b)], sol: S(s) };
+      case 4: return { left: [T(a * s + b)], right: [T(a, 1), T(b)], sol: S(s) };
+    }
+  },
+  3() { // x auf beiden Seiten
+    const s = xs(); let a, c;
+    do { a = nz(-9, 9); c = nz(-9, 9); } while (a === c);
+    if (chance(0.6) && a < c) [a, c] = [c, a];
+    const b = rnd(-20, 20), left = b ? [T(a, 1), T(b)] : [T(a, 1)];
+    const R = withConst(left, [T(c, 1)], s, 60); if (!R) return null;
+    if (R.length === 2 && chance(0.3)) R.reverse();
+    return { left, right: R, sol: S(s) };
+  },
+  4() { // mit Klammern
+    const s = xs(), k = rnd(2, 9) * (chance(0.25) ? -1 : 1), p = pick([1, 1, 1, 2, 3]), q = nz(-9, 9);
+    const br = [T(p, 1), T(q)];
+    switch (rnd(1, 5)) {
+      case 1: { const left = [MUL(k, 0, br)]; const R = withConst(left, [], s); return R && { left, right: R, sol: S(s) }; }
+      case 2: { const m = nz(-15, 15), n = nz(-6, 6); const left = [MUL(k, 0, br), T(m)]; const R = withConst(left, [T(n, 1)], s); return R && { left, right: R, sol: S(s) }; }
+      case 3: { const m = rnd(2, 9); const left = [T(m, 1), MUL(-1, 0, br)]; const R = withConst(left, [], s); return R && { left, right: R, sol: S(s) }; }
+      case 4: { const m = rnd(2, 9), k2 = rnd(2, 5); const left = [T(m, 1), MUL(-k2, 0, br)]; const R = withConst(left, [T(nz(-5, 5), 1)], s); return R && { left, right: R, sol: S(s) }; }
+      case 5: { // k(x + q) = m(x + r)
+        const m = rnd(2, 9) * (chance(0.2) ? -1 : 1); if (m === k) return null;
+        const num = k * (s + q) - m * s; if (num % m) return null;
+        const r = num / m; if (r === 0 || Math.abs(r) > 15) return null;
+        return { left: [MUL(k, 0, [T(1, 1), T(q)])], right: [MUL(m, 0, [T(1, 1), T(r)])], sol: S(s) };
+      }
+    }
+  },
+  5() { // Terme zusammenfassen nötig (teils mit Klammer)
+    const s = xs();
+    const left = shuffle([T(nz(-9, 9), 1), T(nz(-9, 9), 1), T(nz(-15, 15)), ...(chance(0.5) ? [T(nz(-15, 15))] : [])]);
+    if (left[0].d === 0 && chance(0.6)) left.push(left.shift());
+    const right = shuffle([T(nz(-9, 9), 1), ...(chance(0.6) ? [T(nz(-9, 9), 1)] : []), ...(chance(0.5) ? [T(nz(-15, 15))] : [])]);
+    if (chance(0.5)) { // eine Klammer einbauen
+      const k = rnd(2, 6) * (chance(0.4) ? -1 : 1);
+      left.splice(rnd(0, left.length), 0, MUL(k, 0, [T(pick([1, 2]), 1), T(nz(-8, 8))]));
+      if (left[0].t === 'mul' && left[0].f.c.isNeg() && chance(0.5)) left.push(left.shift());
+    }
+    const R = withConst(left, right, s, 40); if (!R) return null;
+    return { left, right: R, sol: S(s) };
+  },
+  6() { // binomische Formeln, x² hebt sich weg
+    const s = xs(), a = nz(-9, 9), x1 = T(1, 1), x2 = T(1, 2);
+    const bin = v => [x1, T(v)];
+    switch (rnd(1, 5)) {
+      case 1: { // (x+a)² = x² + bx + c
+        const b = nz(-9, 9); if (b === 2 * a) return null;
+        const left = [SQ(1, bin(a))]; const R = withConst(left, [x2, T(b, 1)], s); return R && { left, right: R, sol: S(s) };
+      }
+      case 2: { // (x+a)² − (x+b)² = c
+        const b = nz(-9, 9); if (b === a || b === -a && chance(0.5)) return null;
+        const left = [SQ(1, bin(a)), SQ(-1, bin(b))]; const R = withConst(left, [], s); return R && { left, right: R, sol: S(s) };
+      }
+      case 3: { // (x+a)(x−a) = x(x+b) + c
+        const A = Math.abs(a), b = nz(-9, 9);
+        const left = [PROD(1, bin(A), bin(-A))]; const R = withConst(left, [MUL(1, 1, bin(b))], s); return R && { left, right: R, sol: S(s) };
+      }
+      case 4: { // (x+a)² = (x+b)² + c
+        const b = nz(-9, 9); if (b === a) return null;
+        const left = [SQ(1, bin(a))]; const R = withConst(left, [SQ(1, bin(b))], s); return R && { left, right: R, sol: S(s) };
+      }
+      case 5: { // m·x + (x+a)² = x² + c  bzw. (x+a)² − x² = c
+        const m = rnd(0, 6) * (chance(0.4) ? -1 : 1); if (m === -2 * a) return null;
+        const left = m ? [SQ(1, bin(a)), T(m, 1)] : [SQ(1, bin(a)), T(-1, 2)];
+        const R = withConst(left, m ? [x2] : [], s); return R && { left, right: R, sol: S(s) };
+      }
+    }
+  },
+  7() { // gemischt mit Sonderfällen
+    if (chance(0.6)) { const lv = pick([3, 4, 4, 5, 5, 6]); return GEN[lv](); }
+    const all = chance(0.5), sol = { type: all ? 'all' : 'empty' };
+    const k = rnd(2, 7) * (chance(0.25) ? -1 : 1), q = nz(-9, 9), m = rnd(-5, 5);
+    let off = all ? 0 : nz(-9, 9);
+    switch (rnd(1, 3)) {
+      case 1: { // k(x+q) + m x = (k+m) x + kq (+off)
+        if (k + m === 0) return null;
+        const left = m ? [MUL(k, 0, [T(1, 1), T(q)]), T(m, 1)] : [MUL(k, 0, [T(1, 1), T(q)])];
+        const rc = k * q + off; const right = rc ? [T(k + m, 1), T(rc)] : [T(k + m, 1)];
+        return { left, right, sol };
+      }
+      case 2: { // a x + b = a x + d
+        const a = nz(-9, 9), b = nz(-15, 15), mixed = rnd(1, 9);
+        if (a + mixed === 0) return null;
+        const left = shuffle([T(a + mixed, 1), T(b)]); left.push(T(-mixed, 1));
+        return { left, right: [T(a, 1), ...(b + off ? [T(b + off)] : [])], sol };
+      }
+      case 3: { // (x+a)² = x² + 2a x + a² (+off)
+        const a = nz(-8, 8), c = a * a + off;
+        return { left: [SQ(1, [T(1, 1), T(a)])], right: [T(1, 2), T(2 * a, 1), ...(c ? [T(c)] : [])], sol };
+      }
+    }
+  },
+};
+
+const LEVELS = [
+  { id: 1, title: 'Einschrittige Gleichungen', ex: '<i>x</i> + 5 = 12' },
+  { id: 2, title: 'Zweischrittige Gleichungen', ex: '3<i>x</i> + 4 = 19' },
+  { id: 3, title: '<i>x</i> auf beiden Seiten', ex: '5<i>x</i> − 3 = 2<i>x</i> + 9' },
+  { id: 4, title: 'Gleichungen mit Klammern', ex: '3(2<i>x</i> − 4) = 18' },
+  { id: 5, title: 'Erst zusammenfassen', ex: '4<i>x</i> + 7 − <i>x</i> = 2<i>x</i> − 3 + 5' },
+  { id: 6, title: 'Mit binomischen Formeln', ex: '(<i>x</i> + 3)² = <i>x</i>² + 21' },
+  { id: 7, title: 'Gemischt mit Sonderfällen', ex: '<i>L</i> = { } oder <i>L</i> = ℚ?' },
+];
+
+function maxAbsInParts(parts) {
+  let m = 0;
+  const chk = t => { m = Math.max(m, Math.abs(t.c.n), t.c.d); };
+  for (const p of parts) {
+    if (p.t === 'term') chk(p);
+    else if (p.t === 'mul') { chk({ c: p.f.c }); p.inner.forEach(chk); }
+    else if (p.t === 'sq') { chk({ c: p.k }); p.inner.forEach(chk); }
+    else { chk({ c: p.k }); p.a.forEach(chk); p.b.forEach(chk); }
+  }
+  return m;
+}
+
+function makeTask(level) {
+  for (let i = 0; i < 500; i++) {
+    let g; try { g = GEN[level](); } catch (e) { g = null; }
+    if (!g) continue;
+    let res; try { res = solve(g.left, g.right); } catch (e) { continue; }
+    if (!solEqual(res.sol, g.sol)) continue;
+    if (maxAbsInParts(g.left) > 99 || maxAbsInParts(g.right) > 99) continue;
+    return { level, left: g.left, right: g.right, html: sideHTML(g.left) + ' = ' + sideHTML(g.right), ...res };
+  }
+  throw new Error('Kein gültiger Aufgabenvorschlag für Stufe ' + level);
+}
+
+if (typeof module !== 'undefined') module.exports = { Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+
+</script>
+<script>
+// ================================================================
+//  Oberfläche
+// ================================================================
+const TOPICS = [
+  { id: 'gl', title: 'Gleichungen lösen', sub: '7 Stufen · mit Lösungsweg', ico: '<i>x</i>=?', active: true },
+  { id: 'terme', title: 'Terme zusammenfassen', sub: 'kommt bald', ico: '3<i>a</i>+<i>a</i>' },
+  { id: 'binom', title: 'Binomische Formeln', sub: 'kommt bald', ico: '(<i>a</i>+<i>b</i>)²' },
+  { id: 'np', title: 'Satz vom Nullprodukt', sub: 'kommt bald', ico: '<i>a</i>·<i>b</i>=0' },
+];
+const STORE_KEY = 'mathe-trainer-v1';
+function loadStats() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
+function saveStats(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { } }
+let stats = loadStats();
+const statFor = (topic, lv) => (stats[topic + lv] = stats[topic + lv] || { done: 0, first: 0 });
+const GOAL = 5; // so viele beim ersten Versuch richtig = Stufe geschafft
+
+const app = document.getElementById('app');
+const $ = sel => app.querySelector(sel);
+
+// ---------- Router ----------
+function route() {
+  const h = location.hash.replace(/^#\/?/, '').split('/');
+  if (h[0] === 'gl' && h[1]) return showTask(+h[1]);
+  if (h[0] === 'gl') return showLevels();
+  showHome();
+}
+window.addEventListener('hashchange', route);
+const go = h => { location.hash = h; };
+
+// ---------- Startseite ----------
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; if (!location.hash || location.hash === '#/') showHome(); });
+function isStandalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function showHome() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  app.innerHTML = `
+    <div class="hero"><h1>Mathe-Trainer</h1><p>Wähle ein Thema zum Üben.</p></div>
+    ${TOPICS.map(t => `<button class="tile" ${t.active ? `data-go="#/${t.id}"` : 'disabled'}>
+        <span class="ico math"><span>${t.ico}</span></span><span><b>${t.title}</b><small>${t.sub}</small></span>${t.active ? '<span class="arrow">›</span>' : ''}</button>`).join('')}
+    ${isStandalone() ? '' : `<div class="install"><b>📲 Als App speichern</b>
+      ${ios ? 'In Safari unten auf <b style="display:inline">Teilen</b> tippen, dann <b style="display:inline">„Zum Home-Bildschirm“</b>.'
+            : 'Im Browser-Menü <b style="display:inline">⋮</b> auf <b style="display:inline">„App installieren“</b> bzw. „Zum Startbildschirm hinzufügen“ tippen.'}
+      Danach funktioniert der Trainer auch ohne Internet.
+      ${deferredPrompt ? '<br><button id="inst">Jetzt installieren</button>' : ''}</div>`}`;
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  const ib = $('#inst'); if (ib) ib.onclick = async () => { deferredPrompt.prompt(); deferredPrompt = null; };
+}
+
+// ---------- Stufenliste ----------
+function showLevels() {
+  app.innerHTML = `
+    <div class="top"><button class="back" aria-label="Zurück" data-go="#/">‹</button><h1>Gleichungen lösen<span class="sub">Wähle eine Stufe</span></h1></div>
+    ${LEVELS.map(l => { const s = statFor('gl', l.id); const done = s.first >= GOAL;
+      return `<button class="level ${done ? 'done' : ''}" data-go="#/gl/${l.id}"><span class="num">${done ? '✓' : l.id}</span>
+        <span><b>${l.title}</b><span class="ex math">${l.ex}</span></span>
+        <span class="prog">${s.done ? `${s.first} von ${s.done}<br>richtig` : ''}</span></button>`; }).join('')}
+    <button class="reset" id="reset">Fortschritt zurücksetzen</button>`;
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  const rb = $('#reset');
+  rb.onclick = () => {
+    if (rb.dataset.sure) { stats = {}; saveStats(stats); cur = null; showLevels(); }
+    else { rb.dataset.sure = '1'; rb.textContent = 'Wirklich alles löschen? Zum Bestätigen nochmal tippen.'; }
+  };
+}
+
+// ---------- Aufgabe ----------
+let cur = null; // {level, task, input, state:'input'|'ok'|'bad', tries, showSteps, msg}
+function newTask(level) { cur = { level, task: makeTask(level), input: '', state: 'input', tries: 0, showSteps: false, msg: '' }; }
+function showTask(level) {
+  if (!LEVELS.find(l => l.id === level)) return go('#/gl');
+  if (!cur || cur.level !== level) newTask(level);
+  renderTask();
+}
+function inputHTML() {
+  const s = cur.input;
+  const caret = cur.state === 'input' ? '<span class="cursor"></span>' : '';
+  if (s === '∅') return `<i>L</i>&nbsp;=&nbsp;{ }${caret}`;
+  if (s === 'ℚ') return `<i>L</i>&nbsp;=&nbsp;ℚ${caret}`;
+  const shown = s.replace(/-/g, '−').replace(/;/g, ';&nbsp;');
+  return `<i>L</i>&nbsp;=&nbsp;{${shown}${caret}}`;
+}
+function renderTask() {
+  const lv = LEVELS.find(l => l.id === cur.level), st = statFor('gl', cur.level), t = cur.task;
+  const locked = cur.state === 'ok' || (cur.state === 'bad');
+  app.innerHTML = `
+    <div class="top"><button class="back" aria-label="Zurück" data-go="#/gl">‹</button>
+      <h1>Stufe ${lv.id}<span class="sub">${lv.title}</span></h1><span class="pill">✓ ${st.first}/${st.done}</span></div>
+    <div class="task">
+      <div class="q">Bestimme die Lösungsmenge.</div>
+      <div class="eq math">${t.html}</div>
+      <div class="answer math ${cur.state === 'ok' ? 'ok' : cur.state === 'bad' ? 'bad' : ''}">${inputHTML()}</div>
+      ${cur.state === 'input' ? '<div class="hint">Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }</div>' : ''}
+    </div>
+    ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
+    ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
+    ${cur.state === 'bad' ? `<div class="fb bad"><span class="big">✘</span> Leider nicht richtig.</div>` : ''}
+    ${cur.state === 'input' ? `
+      <div class="keys">
+        ${['7','8','9'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button class="k2" data-k="del" aria-label="Löschen">⌫</button>
+        ${['4','5','6'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button data-k="-">−</button>
+        ${['1','2','3'].map(k => `<button data-k="${k}">${k}</button>`).join('')}<button data-k=";">;</button>
+        <button data-k=",">,</button><button data-k="0">0</button><button data-k="/">/</button><button class="k2" data-k="clr">C</button>
+        <button data-k="∅">{ }</button><button data-k="ℚ">ℚ</button><button class="go" data-k="ok">Prüfen</button>
+      </div>` : `
+      <div class="actions">
+        ${cur.state === 'bad' ? '<button data-a="retry">↺ Nochmal</button>' : ''}
+        <button data-a="steps" class="${cur.state === 'ok' ? '' : ''}">${cur.showSteps ? 'Lösungsweg ▴' : 'Lösungsweg ▾'}</button>
+        <button data-a="next" class="primary ${cur.state === 'ok' ? '' : 'full'}">Nächste Aufgabe ›</button>
+      </div>
+      ${cur.showSteps ? stepsHTML(t) : ''}`}`;
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => action(b.dataset.a));
+  fit($('.eq'), $('.eq'), 15); fit($('.steps'), $('.steps-scroll'), 12);
+}
+// Schrift verkleinern, bis lange Gleichungen auf den Bildschirm passen
+function fit(el, box, min) {
+  if (!el || !box) return;
+  el.style.fontSize = '';
+  let fs = parseFloat(getComputedStyle(el).fontSize);
+  const wide = () => (el === box ? el.scrollWidth : el.offsetWidth) > box.clientWidth + 1;
+  while (wide() && fs > min) { fs -= 0.5; el.style.fontSize = fs + 'px'; }
+}
+let rzT; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { fit($('.eq'), $('.eq'), 15); fit($('.steps'), $('.steps-scroll'), 12); }, 150); });
+function stepsHTML(t) {
+  const rows = t.rows.map(r => `<div class="l">${r.l}</div><div>=</div><div class="r">${r.r}</div>` +
+    (r.op ? `<div class="op">${r.op}</div>` : '<div></div>') + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
+  return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps">${rows}
+    ${t.verdict ? `<div class="verdict">${t.verdict === 'wahre Aussage' ? 'Wahre Aussage – jede Zahl ist eine Lösung.' : 'Falsche Aussage – es gibt keine Lösung.'}</div>` : ''}
+    <div class="res">${solHTML(t.sol)}</div></div></div></div>`;
+}
+function press(k) {
+  if (cur.state !== 'input') return;
+  cur.msg = '';
+  let s = cur.input;
+  if (s === '∅' || s === 'ℚ') s = '';
+  if (k === 'del') s = cur.input === '∅' || cur.input === 'ℚ' ? '' : s.slice(0, -1);
+  else if (k === 'clr') s = '';
+  else if (k === '∅' || k === 'ℚ') s = k;
+  else if (k === 'ok') return check();
+  else if (s.length < 40) s += k;
+  cur.input = s;
+  renderTask();
+}
+function check() {
+  const ans = parseAnswer(cur.input);
+  if (!ans) {
+    cur.msg = cur.input.trim() ? 'Diese Eingabe kann ich nicht lesen. Beispiele: 4 &nbsp;·&nbsp; −2 &nbsp;·&nbsp; 3/4 &nbsp;·&nbsp; 2; −5' : 'Bitte gib zuerst eine Lösung ein.';
+    return renderTask();
+  }
+  cur.tries++;
+  const ok = solEqual(ans, cur.task.sol);
+  cur.state = ok ? 'ok' : 'bad';
+  if (cur.tries === 1) { const st = statFor('gl', cur.level); st.done++; if (ok) st.first++; saveStats(stats); }
+  renderTask();
+}
+function action(a) {
+  if (a === 'retry') { cur.state = 'input'; cur.showSteps = false; }
+  else if (a === 'steps') cur.showSteps = !cur.showSteps;
+  else if (a === 'next') newTask(cur.level);
+  renderTask();
+  if (a === 'steps' && cur.showSteps) { const c = $('.steps-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  if (a === 'next') window.scrollTo(0, 0);
+}
+// Tastatur am Computer
+document.addEventListener('keydown', e => {
+  if (!cur || !/^#\/gl\/\d/.test(location.hash)) return;
+  if (cur.state !== 'input') { if (e.key === 'Enter') action(cur.state === 'bad' ? 'retry' : 'next'); return; }
+  const map = { Backspace: 'del', Enter: 'ok', Escape: 'clr', '.': ',', ',': ',', '-': '-', '/': '/', ';': ';' };
+  const k = /^\d$/.test(e.key) ? e.key : map[e.key];
+  if (k) { e.preventDefault(); press(k); }
+});
+
+route();
+
+// Offline-Modus (Service Worker)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
+</body>
+</html>
