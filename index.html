@@ -110,7 +110,7 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .steps .l{text-align:right; white-space:nowrap}
 .steps .r{white-space:nowrap}
 .steps .op{color:var(--op); white-space:nowrap; padding-left:.5em}
-.steps .note{grid-column:2/-1; font-family:system-ui,-apple-system,sans-serif; font-size:13px; color:var(--muted); font-style:italic; margin:-.15em 0 -.05em; white-space:nowrap}
+.steps .note{grid-column:2/-1; width:0; overflow:visible; font-family:system-ui,-apple-system,sans-serif; font-size:13px; color:var(--muted); font-style:italic; margin:-.15em 0 -.05em; white-space:nowrap}
 .steps .res{grid-column:1/-1; margin-top:.4em; padding-top:.4em; border-top:1px solid var(--line); font-weight:600}
 .steps .verdict{grid-column:1/-1; font-family:system-ui,-apple-system,sans-serif; font-size:14px; color:var(--muted)}
 .keys.k5{grid-template-columns:repeat(5,1fr)}
@@ -1174,7 +1174,26 @@ function timesHN(t, hn) {
   return null; // nicht unterstützt
 }
 
+// Stufe 1: Kehrwert bilden (falls x im Nenner), dann mit dem Nenner unter x multiplizieren
+function ratioSolve(task) {
+  const { a, b, c, xDen, xRight } = task.l1;
+  const rows = [];
+  const push = (xside, nside, op = null, note = null) => rows.push(xRight ? { l: nside, r: xside, op, note } : { l: xside, r: nside, op, note });
+  if (task.ratio) rows.push({ l: task.ratio[0], r: task.ratio[1], op: null, note: 'als Brüche schreiben' });
+  const xFrac = fsideHTML([FR(1, frX(1), DEN(a))]);
+  if (xDen) {
+    push(fsideHTML([FR(1, NUMF(a), DEN(1, [X1]))]), fsideHTML([FR(1, NUMF(b), DEN(c))]), null, 'beide Brüche umdrehen (Kehrwert)');
+    push(xFrac, fsideHTML([b === 1 ? FR(1, NUMF(c)) : FR(1, NUMF(c), DEN(b))]), '| · ' + a);
+  } else {
+    push(xFrac, fsideHTML([FR(1, NUMF(b), DEN(c))]), '| · ' + a);
+  }
+  const v = xDen ? new Q(a * c, b) : new Q(a * b, c);
+  push('<i>x</i>', signedNumHTML(v));
+  return { rows, excl: [], sol: { type: 'set', vals: [v] }, check: { ok: true, v } };
+}
+
 function bruchSolve(task) {
+  if (task.l1) return ratioSolve(task);
   const { left, right } = task;
   const excl = [];
   for (const t of [...left, ...right]) for (const f of t.den.fs) { const r = lfRoot(f); if (!excl.some(e => e.eq(r))) excl.push(r); }
@@ -1205,21 +1224,19 @@ const X1 = LF(1, 0);
 const NUMF = n => [T(n)];
 
 const BRGEN = {
-  1() { // Verhältnisgleichungen
-    const a = rnd(2, 9), b = rnd(1, 9), c = rnd(2, 9), pos = rnd(0, 3);
-    const xs = '<i>x</i>';
-    const vals = [a, b, c].map(String);
-    const items = [...vals]; items.splice(pos, 0, xs);      // [p1, p2, p3, p4]  ->  p1 : p2 = p3 : p4
-    const term = (u, v) => {
-      if (u === xs) return FR(1, frX(1), DEN(+v));
-      if (v === xs) return FR(1, NUMF(+u), DEN(1, [X1]));
-      return FR(1, NUMF(+u), DEN(+v));
-    };
-    const left = [term(items[0], items[1])], right = [term(items[2], items[3])];
-    if (items[0] !== xs && items[1] !== xs && +items[0] === +items[1]) return null;
-    if (items[2] !== xs && items[3] !== xs && +items[2] === +items[3]) return null;
-    const ratio = chance(0.5) ? [items[0] + ' : ' + items[1], items[2] + ' : ' + items[3]] : null;
-    return { left, right, ratio, maxDen: 12, prompt: ratio ? 'Löse die Verhältnisgleichung.' : 'Löse die Verhältnisgleichung.' };
+  1() { // Verhältnisgleichungen: x/a = b/c bzw. a/x = b/c, x links oder rechts
+    const a = rnd(2, 9), b = rnd(1, 9), c = rnd(2, 9);
+    if (b === c) return null;
+    const xDen = chance(0.5), xRight = chance(0.5);
+    const fx = xDen ? FR(1, NUMF(a), DEN(1, [X1])) : FR(1, frX(1), DEN(a));
+    const fn = FR(1, NUMF(b), DEN(c));
+    const left = xRight ? [fn] : [fx], right = xRight ? [fx] : [fn];
+    let ratio = null;
+    if (chance(0.5)) {
+      const xr = xDen ? a + ' : <i>x</i>' : '<i>x</i> : ' + a, nr = b + ' : ' + c;
+      ratio = xRight ? [nr, xr] : [xr, nr];
+    }
+    return { left, right, ratio, l1: { a, b, c, xDen, xRight }, maxDen: 12 };
   },
   3() { // ein Bruch mit x im Nenner
     const s = rnd(-10, 12), p = pick([1, 1, 1, 2, 3, 6]), q = rnd(-10, 10), b = rnz(-9, 9);
@@ -1334,7 +1351,7 @@ function makeBruchTask(level) {
       if (level === 1) { if (!niceQ(v, g.maxDen || 12)) continue; }
       else if (!(v.isInt() && Math.abs(v.n) <= 30) && !(finiteDec(v) && Math.abs(v.n / v.d) <= 30 && chance(0.35))) continue;
     }
-    return { level, html, left: g.left, right: g.right, ratio: g.ratio, ...res, prompt: level === 1 ? 'Löse die Verhältnisgleichung.' : 'Bestimme die Lösungsmenge.' };
+    return { level, html, left: g.left, right: g.right, ratio: g.ratio, l1: g.l1, ...res, prompt: level === 1 ? 'Löse die Verhältnisgleichung.' : 'Bestimme die Lösungsmenge.' };
   }
   throw new Error('Keine Bruchgleichung für Stufe ' + level);
 }
