@@ -132,6 +132,13 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .oder{font-style:italic; color:var(--muted); font-size:14px}
 .steps-card > .steps{display:block}
 .nw{white-space:nowrap}
+.fr.frx{font-size:.86em; margin:0 .12em}
+.fr.frx>span{padding:0 .2em; white-space:nowrap}
+.excl{font-size:14px; margin:0 2px 10px; padding:8px 10px; border-radius:10px; background:var(--warn-soft); color:var(--ink)}
+.excl span{color:var(--muted)}
+.probe{font-size:14px; margin:10px 2px 0; color:var(--ink)}
+.keys .qx{font-size:19px}
+.tile .ico .fr{font-size:.8em}
 .hidden{display:none !important}
 </style>
 </head>
@@ -320,11 +327,12 @@ function solHTML(sol) {
   if (sol.type === 'empty') return '<i>L</i> = { }';
   if (sol.type === 'all') return '<i>L</i> = ℚ';
   const v = [...sol.vals].sort((p, q) => p.cmp(q));
+  if (sol.type === 'allExcept') return '<i>L</i> = ℚ \\ {' + v.map(signedNumHTML).join('; ') + '}';
   return '<i>L</i> = {' + v.map(signedNumHTML).join('; ') + '}';
 }
 function solEqual(s1, s2) {
   if (s1.type !== s2.type) return false;
-  if (s1.type !== 'set') return true;
+  if (s1.type !== 'set' && s1.type !== 'allExcept') return true;
   const k = s => [...new Set(s.vals.map(v => v.key()))].sort().join('|');
   return k(s1) === k(s2);
 }
@@ -335,6 +343,7 @@ function parseAnswer(str) {
   str = str.replace(/-/g, MINUS).replace(/\./g, ',').trim();
   if (str === '∅' || str === '{}') return { type: 'empty' };
   if (str === 'ℚ' || str === 'ℝ') return { type: 'all' };
+  if (/^[ℚℝ]\\/.test(str)) { const r = parseAnswer(str.slice(2)); return r && r.type === 'set' ? { type: 'allExcept', vals: r.vals } : null; }
   const parts = str.split(';').map(s => s.trim()).filter(s => s.length);
   if (!parts.length) return null;
   const vals = [];
@@ -510,7 +519,7 @@ function makeTask(level) {
   throw new Error('Kein gültiger Aufgabenvorschlag für Stufe ' + level);
 }
 
-if (typeof module !== 'undefined') module.exports = { T, MUL, termsHTML, collect, coeffs, termBody, mulTerms, MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+if (typeof module !== 'undefined') module.exports = { gcd, PROD, T, MUL, termsHTML, collect, coeffs, termBody, mulTerms, MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
 
 // ================================================================
 //  Mathe-Trainer – Aufgaben-Engine "Terme zusammenfassen"
@@ -1086,6 +1095,257 @@ function makeNPTask(level) {
 
 if (typeof module !== 'undefined') module.exports = { makeNPTask, NP_LEVELS, productHTML, rootOf };
 
+// ================================================================
+//  Terme und Gleichungen – "Verhältnis- und Bruchgleichungen"
+//  (nutzt Q, T, MUL, PROD, solve, termsHTML, sideHTML, evalParts … aus engine.js)
+// ================================================================
+// Linearer Faktor a·x + b (flip: Zahl zuerst anzeigen, z. B. 2 + 6x)
+const LF = (a, b, flip = false) => ({ a, b, flip });
+const lfKey = f => f.a + '|' + f.b;
+const isXf = f => f.a === 1 && f.b === 0;
+const lfTerms = f => { const t = [T(f.a, 1)]; if (f.b) t.push(T(f.b)); return f.flip && f.b ? t.reverse() : t; };
+const lfRoot = f => new Q(-f.b, f.a);
+// Nenner: { k: positive ganze Zahl, fs: [lineare Faktoren], disp: optionale Anzeige (z. B. x² − 1) }
+const DEN = (k = 1, fs = [], disp = null) => ({ k, fs, disp });
+// Bruchterm: s · num / den   (num: Liste von T-Termen)
+const FR = (s, num, den = DEN()) => ({ s, num, den });
+const frX = (c, d = 1) => [T(c, d)];
+
+function fracHTML(nh, dh) { return `<span class="fr frx"><span>${nh}</span><span>${dh}</span></span>`; }
+function denHTML(den, forOp = false) {
+  if (den.disp) return den.disp;
+  const many = den.fs.length > 1 || den.k !== 1 || forOp;
+  return (den.k !== 1 ? String(den.k) : '') + den.fs.map(f => isXf(f) ? '<i>x</i>' : many ? '(' + termsHTML(lfTerms(f)) + ')' : termsHTML(lfTerms(f))).join('');
+}
+const isOneDen = den => den.k === 1 && !den.fs.length;
+function frSigned(t) {
+  const nh = termsHTML(t.num);
+  if (isOneDen(t.den)) {
+    // ganzer Term: Vorzeichen des ersten Summanden übernehmen
+    if (t.num.length === 1) { const c = t.num[0].c.mul(t.s); return { neg: c.isNeg(), body: termBody(c, t.num[0].d) }; }
+    return { neg: t.s < 0, body: t.s < 0 ? '(' + nh + ')' : nh };
+  }
+  return { neg: t.s < 0, body: fracHTML(nh, denHTML(t.den)) };
+}
+const fsideHTML = side => joinSigned(side.map(frSigned));
+function evalFrac(side, x) {
+  let s = new Q(0);
+  for (const t of side) {
+    let n = new Q(0); for (const u of t.num) n = n.add(u.c.mul(u.d === 0 ? 1 : u.d === 1 ? x : x.mul(x)));
+    let d = new Q(t.den.k); for (const f of t.den.fs) d = d.mul(x.mul(f.a).add(f.b));
+    s = s.add(n.div(d).mul(t.s));
+  }
+  return s;
+}
+function lcm(a, b) { return a / gcd(a, b) * b; }
+
+// Hauptnenner und Multiplikation -> Teile für die Gleichungs-Engine
+function mainDen(sides) {
+  let k = 1; const fs = [];
+  for (const t of sides.flat()) { k = lcm(k, t.den.k); for (const f of t.den.fs) if (!fs.some(g => lfKey(g) === lfKey(f))) fs.push(f); }
+  fs.sort((p, q) => (isXf(q) ? 1 : 0) - (isXf(p) ? 1 : 0));
+  return { k, fs };
+}
+function timesHN(t, hn) {
+  const c = new Q(t.s * hn.k / t.den.k);
+  const R = hn.fs.filter(f => !t.den.fs.some(g => lfKey(g) === lfKey(f)));
+  const N = t.num;
+  const single = N.length === 1 ? N[0] : null;
+  if (!R.length) {
+    if (single) return [T(single.c.mul(c), single.d)];
+    if (c.isOne()) return N.map(u => T(u.c, u.d));
+    return [MUL(c, 0, N)];
+  }
+  if (R.length === 1) {
+    const f = R[0];
+    if (isXf(f)) return single ? [T(single.c.mul(c), single.d + 1)] : [MUL(c, 1, N)];
+    if (single) {
+      const k = single.c.mul(c);
+      if (single.d === 0 && k.isOne()) return lfTerms(f);        // 1·(x − 5) = x − 5
+      return [MUL(k, single.d, lfTerms(f))];
+    }
+    return [PROD(c, N, lfTerms(f))];
+  }
+  if (R.length === 2 && single && single.d === 0) {
+    const xi = R.findIndex(isXf);
+    if (xi >= 0) return [MUL(single.c.mul(c), 1, lfTerms(R[1 - xi]))];
+    return [PROD(single.c.mul(c), lfTerms(R[0]), lfTerms(R[1]))];
+  }
+  return null; // nicht unterstützt
+}
+
+function bruchSolve(task) {
+  const { left, right } = task;
+  const excl = [];
+  for (const t of [...left, ...right]) for (const f of t.den.fs) { const r = lfRoot(f); if (!excl.some(e => e.eq(r))) excl.push(r); }
+  excl.sort((p, q) => p.cmp(q));
+  const hn = mainDen([left, right]);
+  const L = left.flatMap(t => timesHN(t, hn) || [null]), R = right.flatMap(t => timesHN(t, hn) || [null]);
+  if (L.includes(null) || R.includes(null)) return null;
+  const res = solve(L, R);
+  const rows = [];
+  if (task.ratio) rows.push({ l: task.ratio[0], r: task.ratio[1], op: null, note: 'als Brüche schreiben' });
+  rows.push({ l: fsideHTML(left), r: fsideHTML(right), op: '| · ' + denHTML({ k: hn.k, fs: hn.fs }, true), note: null });
+  rows.push(...res.rows);
+  let sol, check;
+  if (res.sol.type === 'set') {
+    const v = res.sol.vals[0];
+    if (excl.some(e => e.eq(v))) { sol = { type: 'empty' }; check = { ok: false, v }; }
+    else { sol = res.sol; check = { ok: true, v }; }
+  } else if (res.sol.type === 'all') { sol = excl.length ? { type: 'allExcept', vals: excl } : { type: 'all' }; check = { all: true }; }
+  else { sol = { type: 'empty' }; check = { none: true }; }
+  return { rows, excl, sol, check, verdict: res.verdict };
+}
+
+// ---------- Generatoren ----------
+const rnz = (a, b) => nz(a, b);
+const niceQ = (q, maxDen) => q.d <= maxDen && Math.abs(q.n / q.d) <= 20;
+const finiteDec = q => { let d = q.d; while (d % 2 === 0) d /= 2; while (d % 5 === 0) d /= 5; return d === 1 && q.d <= 20; };
+const X1 = LF(1, 0);
+const NUMF = n => [T(n)];
+
+const BRGEN = {
+  1() { // Verhältnisgleichungen
+    const a = rnd(2, 9), b = rnd(1, 9), c = rnd(2, 9), pos = rnd(0, 3);
+    const xs = '<i>x</i>';
+    const vals = [a, b, c].map(String);
+    const items = [...vals]; items.splice(pos, 0, xs);      // [p1, p2, p3, p4]  ->  p1 : p2 = p3 : p4
+    const term = (u, v) => {
+      if (u === xs) return FR(1, frX(1), DEN(+v));
+      if (v === xs) return FR(1, NUMF(+u), DEN(1, [X1]));
+      return FR(1, NUMF(+u), DEN(+v));
+    };
+    const left = [term(items[0], items[1])], right = [term(items[2], items[3])];
+    if (items[0] !== xs && items[1] !== xs && +items[0] === +items[1]) return null;
+    if (items[2] !== xs && items[3] !== xs && +items[2] === +items[3]) return null;
+    const ratio = chance(0.5) ? [items[0] + ' : ' + items[1], items[2] + ' : ' + items[3]] : null;
+    return { left, right, ratio, maxDen: 12, prompt: ratio ? 'Löse die Verhältnisgleichung.' : 'Löse die Verhältnisgleichung.' };
+  },
+  3() { // ein Bruch mit x im Nenner
+    const s = rnd(-10, 12), p = pick([1, 1, 1, 2, 3, 6]), q = rnd(-10, 10), b = rnz(-9, 9);
+    if (p * s + q === 0) return null;
+    const a = b * (p * s + q); if (Math.abs(a) > 60) return null;
+    const f = LF(p, q, q > 0 && chance(0.25));
+    const lt = [FR(a < 0 ? -1 : 1, NUMF(Math.abs(a)), DEN(1, [f]))], rt = [FR(1, NUMF(b))];
+    return chance(0.2) ? { left: rt, right: lt } : { left: lt, right: rt };
+  },
+  4() { // Bruch = Bruch
+    const a = rnz(1, 12), c = rnz(1, 12), b = rnd(-9, 9), d = rnd(-9, 9);
+    switch (rnd(1, 3)) {
+      case 1: if (b === d || !b || !d) return null; return { left: [FR(1, NUMF(a), DEN(1, [LF(1, b)]))], right: [FR(1, NUMF(c), DEN(1, [LF(1, d)]))] };
+      case 2: if (!d) return null; return { left: [FR(1, NUMF(a), DEN(1, [X1]))], right: [FR(1, NUMF(c), DEN(1, [LF(1, d)]))] };
+      case 3: { const p = rnd(2, 3); if (!b) return null; return { left: [FR(1, NUMF(a), DEN(1, [LF(p, b)]))], right: [FR(1, NUMF(c), DEN(1, [X1]))] }; }
+    }
+  },
+  5() { // x in Zähler und Nenner (x² hebt sich weg)
+    const a = rnd(-9, 9), b = rnz(-9, 9), c = rnd(-9, 9), d = rnz(-9, 9);
+    if (b === d || a === b || c === d || a === c) return null;
+    const num = v => v ? [T(1, 1), T(v)] : [T(1, 1)];
+    return chance(0.75)
+      ? { left: [FR(1, num(a), DEN(1, [LF(1, b)]))], right: [FR(1, num(c), DEN(1, [LF(1, d)]))] }
+      : { left: [FR(1, num(a), DEN(1, [LF(1, b)]))], right: [FR(1, num(0), DEN(1, [LF(1, d)]))] };
+  },
+  6() { // Summen von Brüchen
+    switch (rnd(1, 4)) {
+      case 1: { // a/x + b/(kx) = c/d
+        const a = rnz(1, 9), k = rnd(2, 5), b = rnz(1, 12), c = rnd(1, 9), dd = rnd(2, 10);
+        if (gcd(c, dd) !== 1) return null;
+        return { left: [FR(1, NUMF(a), DEN(1, [X1])), FR(b < 0 ? -1 : 1, NUMF(Math.abs(b)), DEN(k, [X1]))], right: [FR(1, NUMF(c), DEN(dd))] };
+      }
+      case 2: { // a/x − m = b/x
+        const a = rnd(2, 30), m = rnz(1, 6), b = rnd(1, 20); if (a === b) return null;
+        return { left: [FR(1, NUMF(a), DEN(1, [X1])), FR(1, NUMF(-m))], right: [FR(1, NUMF(b), DEN(1, [X1]))] };
+      }
+      case 3: { // a/(x−r) + b/(x+r) = c/(x² − r²)
+        const r = rnd(1, 6), a = rnd(1, 9), b = rnz(1, 9), c = rnz(1, 40);
+        const disp = '<i>x</i>² − ' + r * r;
+        return { left: [FR(1, NUMF(a), DEN(1, [LF(1, -r)])), FR(b < 0 ? -1 : 1, NUMF(Math.abs(b)), DEN(1, [LF(1, r)]))], right: [FR(1, NUMF(c), DEN(1, [LF(1, -r), LF(1, r)], disp))] };
+      }
+      case 4: { // a/(x+p) + m = c/(x+p)
+        const p = rnz(-9, 9), a = rnd(1, 15), m = rnz(1, 5), c = rnd(1, 15); if (a === c) return null;
+        return { left: [FR(1, NUMF(a), DEN(1, [LF(1, p)])), FR(1, NUMF(m))], right: [FR(1, NUMF(c), DEN(1, [LF(1, p)]))] };
+      }
+    }
+  },
+  7() { // gemischt mit Sonderfällen
+    const r = rnd(0, 9);
+    if (r < 5) return { ...BRGEN[pick([3, 4, 5, 6])](), special: false };
+    const p = rnz(-6, 6);
+    switch (rnd(1, 4)) {
+      case 1: { // c/(x − p) = kx/(x − p)  →  x = p ist ausgeschlossen
+        const k = rnz(1, 6), c = k * p;
+        return { left: [FR(c < 0 ? -1 : 1, NUMF(Math.abs(c)), DEN(1, [LF(1, -p)]))], right: [FR(1, frX(k), DEN(1, [LF(1, -p)]))], special: 'empty' };
+      }
+      case 2: { // (x + a)/(x − p) = b/(x − p) mit p + a = b
+        const a = rnz(-9, 9), b = p + a; if (!b) return null;
+        return { left: [FR(1, [T(1, 1), T(a)], DEN(1, [LF(1, -p)]))], right: [FR(b < 0 ? -1 : 1, NUMF(Math.abs(b)), DEN(1, [LF(1, -p)]))], special: 'empty' };
+      }
+      case 3: { // (kx − kp)/(x − p) = k  →  L = ℚ \ {p}
+        const k = rnd(2, 6);
+        return { left: [FR(1, [T(k, 1), T(-k * p)], DEN(1, [LF(1, -p)]))], right: [FR(1, NUMF(k))], special: 'all' };
+      }
+      case 4: { // x/(x−p) + q/(x−q) = p/(x−p) + x/(x−q)  →  L = ℚ \ {p; q}
+        const q = rnz(-6, 6); if (q === p) return null;
+        const sg = v => v < 0 ? -1 : 1;
+        return { left: [FR(1, frX(1), DEN(1, [LF(1, -p)])), FR(sg(q), NUMF(Math.abs(q)), DEN(1, [LF(1, -q)]))],
+                 right: [FR(sg(p), NUMF(Math.abs(p)), DEN(1, [LF(1, -p)])), FR(1, frX(1), DEN(1, [LF(1, -q)]))], special: 'all' };
+      }
+    }
+  },
+};
+
+// Stufe 2: ausgeschlossene Zahlen bestimmen
+function exclTask() {
+  const g = BRGEN[pick([3, 4, 4, 5, 6])]();
+  return g && { ...g, exclOnly: true };
+}
+
+const BRUCH_LEVELS = [
+  { id: 1, title: 'Verhältnisgleichungen', ex: '<i>x</i> : 5 = 3 : 4' },
+  { id: 2, title: 'Ausgeschlossene Zahlen', ex: 'Welche Zahlen scheiden aus?' },
+  { id: 3, title: 'Ein Bruch mit <i>x</i> im Nenner', ex: fracHTML('8', '<i>x</i> − 1') + ' = 4' },
+  { id: 4, title: 'Bruch = Bruch', ex: fracHTML('5', '<i>x</i> − 7') + ' = ' + fracHTML('9', '<i>x</i>') },
+  { id: 5, title: '<i>x</i> in Zähler und Nenner', ex: fracHTML('<i>x</i> − 1', '<i>x</i> − 2') + ' = ' + fracHTML('<i>x</i> + 7', '<i>x</i> + 5') },
+  { id: 6, title: 'Summen von Brüchen', ex: fracHTML('15', '<i>x</i>') + ' − 4 = ' + fracHTML('3', '<i>x</i>') },
+  { id: 7, title: 'Gemischt mit Sonderfällen', ex: '<i>L</i> = { } oder <i>L</i> = ℚ \\ {…}?' },
+];
+
+function makeBruchTask(level) {
+  for (let i = 0; i < 800; i++) {
+    let g; try { g = level === 2 ? exclTask() : BRGEN[level](); } catch (e) { g = null; }
+    if (!g || !g.left) continue;
+    let res; try { res = bruchSolve(g); } catch (e) { res = null; }
+    if (!res) continue;
+    const html = (g.ratio ? g.ratio[0] + ' = ' + g.ratio[1] : fsideHTML(g.left) + ' = ' + fsideHTML(g.right));
+    if (level === 2) {
+      if (!res.excl.length) continue;
+      const branches = [];
+      const seen = new Set();
+      for (const t of [...g.left, ...g.right]) for (const f of t.den.fs) if (!seen.has(lfKey(f))) { seen.add(lfKey(f)); branches.push(solve(lfTerms(f), []).rows); }
+      return { level, html, left: g.left, right: g.right, exclOnly: true, branches, sol: { type: 'set', vals: res.excl }, excl: res.excl,
+               prompt: 'Welche Zahlen können von vornherein nicht Lösung sein?', label: 'ausgeschlossen:&nbsp;' };
+    }
+    // Lösung prüfen: "schön" und passend zum Sonderfall
+    if (g.special === 'empty' && res.sol.type !== 'empty') continue;
+    if (g.special === 'all' && res.sol.type !== 'allExcept') continue;
+    if (!g.special) {
+      if (res.sol.type !== 'set') continue;
+      const v = res.sol.vals[0];
+      if (level === 1) { if (!niceQ(v, g.maxDen || 12)) continue; }
+      else if (!(v.isInt() && Math.abs(v.n) <= 30) && !(finiteDec(v) && Math.abs(v.n / v.d) <= 30 && chance(0.35))) continue;
+    }
+    return { level, html, left: g.left, right: g.right, ratio: g.ratio, ...res, prompt: level === 1 ? 'Löse die Verhältnisgleichung.' : 'Bestimme die Lösungsmenge.' };
+  }
+  throw new Error('Keine Bruchgleichung für Stufe ' + level);
+}
+function decHTML(q) { // endlicher Dezimalbruch als Text mit Komma, sonst null
+  if (q.isInt() || !finiteDec(q)) return null;
+  let s = (Math.abs(q.n) / q.d).toFixed(4).replace(/0+$/, '').replace('.', ',');
+  return (q.isNeg() ? MINUS : '') + s;
+}
+
+if (typeof module !== 'undefined') module.exports = { makeBruchTask, bruchSolve, BRUCH_LEVELS, evalFrac, fsideHTML, decHTML, BRGEN, LF, FR, DEN };
+
 </script>
 <script>
 // ================================================================
@@ -1096,6 +1356,7 @@ const TOPICS = [
   { id: 'binom', title: 'Binomische Formeln', ico: '(<i>a</i>+<i>b</i>)²', levels: BINOM_LEVELS, make: makeBinomTask, mode: 'term', check: checkBinom, steps: t => termStepsHTML(t), prompt: (lv, t) => t.prompt },
   { id: 'gl', title: 'Gleichungen lösen', ico: '<i>x</i>=?', levels: LEVELS, make: makeTask, mode: 'set', steps: t => stepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
   { id: 'np', title: 'Satz vom Nullprodukt', ico: '<i>a</i>·<i>b</i>=0', levels: NP_LEVELS, make: makeNPTask, mode: 'set', steps: t => npStepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
+  { id: 'bruch', title: 'Bruchgleichungen', ico: '<span class="fr"><span>3</span><span><i>x</i></span></span>=1', levels: BRUCH_LEVELS, make: makeBruchTask, mode: 'set', allExcept: true, steps: t => bruchStepsHTML(t), prompt: (lv, t) => t.prompt },
 ];
 const topicById = id => TOPICS.find(t => t.id === id && !t.soon);
 const STORE_KEY = 'mathe-trainer-v1';
@@ -1174,9 +1435,12 @@ function inputHTML() {
     const shown = s.replace(/-/g, '−').replace(/(.)([+−])/g, '$1 $2 ').replace(/([a-z])/g, '<i>$1</i>');
     return shown + caret;
   }
-  if (s === '∅') return `<i>L</i>&nbsp;=&nbsp;{ }${caret}`;
-  if (s === 'ℚ') return `<i>L</i>&nbsp;=&nbsp;ℚ${caret}`;
-  return `<i>L</i>&nbsp;=&nbsp;{${s.replace(/-/g, '−').replace(/;/g, ';&nbsp;')}${caret}}`;
+  const lab = cur.task.label || '<i>L</i>&nbsp;=&nbsp;';
+  if (s === '∅') return `${lab}{ }${caret}`;
+  if (s === 'ℚ') return `${lab}ℚ${caret}`;
+  const fmt = v => v.replace(/-/g, '−').replace(/;/g, ';&nbsp;');
+  if (s.startsWith('ℚ\\')) return `${lab}ℚ&nbsp;\\&nbsp;{${fmt(s.slice(2))}${caret}}`;
+  return `${lab}{${fmt(s)}${caret}}`;
 }
 function keysHTML() {
   const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
@@ -1203,7 +1467,7 @@ function keysHTML() {
     ${K('4')}${K('5')}${K('6')}${K('-', '−')}
     ${K('1')}${K('2')}${K('3')}${K(';')}
     ${K(',')}${K('0')}${K('/')}${K('clr', 'C', 'k2')}
-    ${K('∅', '{ }')}${K('ℚ')}<button class="go" data-k="ok">Prüfen</button></div>`;
+    ${K('∅', '{ }')}${cur.tp.allExcept ? K('ℚ\\', 'ℚ\\{ }', 'qx') : K('ℚ')}<button class="go" data-k="ok">Prüfen</button></div>`;
 }
 function renderTask() {
   const tp = cur.tp, lv = tp.levels.find(l => l.id === cur.level), st = statFor(tp.id, cur.level), t = cur.task;
@@ -1215,7 +1479,7 @@ function renderTask() {
       <div class="q">${tp.prompt(lv, t)}</div>
       <div class="eq math">${t.html}</div>
       <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
-      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }'}</div>` : ''}
+      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>` : ''}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
     ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
@@ -1262,14 +1526,40 @@ function npStepsHTML(t) {
     <div class="branches">${br}</div>
     <div class="steps"><div class="res">${solHTML(t.sol)}</div></div></div>`;
 }
+function bruchStepsHTML(t) {
+  const num = v => signedNumHTML(v);
+  const list = vs => vs.map(num).join(vs.length > 2 ? ', ' : ' und ').replace(/, ([^,]*)$/, ' und $1');
+  const row = r => `<div class="l">${r.l}</div><div>=</div><div class="r">${r.r}</div>` + (r.op ? `<div class="op">${r.op}</div>` : '<div></div>');
+  if (t.exclOnly) {
+    const br = t.branches.map(rows => `<div class="branch">${rows.map(row).join('')}</div>`).join('<span class="oder">und</span>');
+    return `<div class="steps-card"><h2>Lösungsweg</h2>
+      <div class="np-rule">Kein Nenner darf 0 werden. Setze jeden Nenner gleich 0:</div>
+      <div class="branches">${br}</div>
+      <div class="steps"><div class="res">Ausgeschlossen: {${t.sol.vals.slice().sort((p, q) => p.cmp(q)).map(num).join('; ')}}</div></div></div>`;
+  }
+  const top = t.rows.map(r => row(r) + (r.note ? `<div class="note">⇣ ${r.note}</div>` : '')).join('');
+  let probe = '';
+  if (t.check.v !== undefined) {
+    const v = t.check.v, dec = decHTML(v);
+    if (!t.check.ok) probe = `Probe: ${num(v)} ist ausgeschlossen (ein Nenner wäre 0) – also keine Lösung.`;
+    else if (t.excl.length) probe = `Probe: ${num(v)}${dec ? ' = ' + dec : ''} ist keine ausgeschlossene Zahl ✓`;
+    else if (dec) probe = `${num(v)} = ${dec}`;
+  } else if (t.check.all) probe = 'Wahre Aussage: Jede Zahl ist Lösung – außer den ausgeschlossenen.';
+  else if (t.check.none) probe = 'Falsche Aussage: Es gibt keine Lösung.';
+  return `<div class="steps-card"><h2>Lösungsweg</h2>
+    ${t.excl.length ? `<div class="excl">Ausgeschlossen: ${list(t.excl)} <span>(dort wäre ein Nenner 0)</span></div>` : ''}
+    <div class="steps-scroll"><div class="steps">${top}</div></div>
+    ${probe ? `<div class="probe">${probe}</div>` : ''}
+    <div class="steps"><div class="res">${solHTML(t.sol)}</div></div></div>`;
+}
 function press(k) {
   if (cur.state !== 'input') return;
   cur.msg = '';
   let s = cur.input;
   if (s === '∅' || s === 'ℚ') s = '';
-  if (k === 'del') s = cur.input === '∅' || cur.input === 'ℚ' ? '' : s.slice(0, -1);
+  if (k === 'del') s = ['∅', 'ℚ', 'ℚ\\'].includes(cur.input) ? '' : s.slice(0, -1);
   else if (k === 'clr') s = '';
-  else if (k === '∅' || k === 'ℚ') s = k;
+  else if (k === '∅' || k === 'ℚ' || k === 'ℚ\\') s = k;
   else if (k === 'ok') return check();
   else if (s.length < 60) s += k;
   cur.input = s;

@@ -1,6 +1,6 @@
 // Service Worker: speichert die App auf dem Gerät, damit sie offline läuft.
 // Bei einer neuen Version die Nummer erhöhen.
-const CACHE = 'mathe-trainer-v4';
+const CACHE = 'mathe-trainer-v5';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
