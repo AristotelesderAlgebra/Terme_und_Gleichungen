@@ -165,6 +165,48 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .ph{display:inline-block; min-width:.9em; text-align:center; color:var(--muted); border-bottom:2px dashed var(--muted); line-height:1}
 .steps .note.flipnote{grid-column:1/-1; color:var(--bad); font-weight:600; font-style:normal}
 .numline{display:block; width:100%; max-width:420px; height:auto; margin:8px 0 2px; color:var(--ink)}
+.testtile{border-color:var(--accent)}
+.testtile .ico{background:var(--accent); color:var(--accent-ink); font-size:24px}
+.tstart p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.tdots{display:flex; flex-wrap:wrap; gap:5px; margin:-4px 0 12px}
+.tdot{width:30px; height:30px; border-radius:8px; font-size:13px; font-weight:600; background:var(--card); border:1px solid var(--line); color:var(--muted)}
+.tdot.done{background:var(--accent-soft); color:var(--accent); border-color:transparent}
+.tdot.cur{outline:2px solid var(--accent); outline-offset:1px; color:var(--ink)}
+.tnav{margin-top:12px}
+.tnav button[disabled]{opacity:.4}
+.score{text-align:center}
+.score .big{font-size:48px; font-weight:800; line-height:1.1}
+.score .big span{font-size:22px; font-weight:600; color:var(--muted)}
+.topics{margin-top:14px; text-align:left}
+.trow{display:grid; grid-template-columns:minmax(0,1fr) 90px 44px; gap:10px; align-items:center; padding:5px 0; font-size:15px}
+.trow .bar{height:10px; border-radius:6px; background:var(--key2); overflow:hidden}
+.trow .bar i{display:block; height:100%; background:var(--ok)}
+.trow .bar i.b3{background:var(--warn)} .trow .bar i.b2{background:var(--bad)}
+.fbk p.muted{font-size:14px}
+.trow b{text-align:right}
+.rh{font-size:14px; color:var(--muted); margin:18px 2px 8px}
+.ritem{background:var(--card); border:1px solid var(--line); border-left:5px solid var(--bad); border-radius:var(--radius); padding:12px 14px; margin-bottom:10px}
+.ritem.ok{border-left-color:var(--ok)} .ritem.almost{border-left-color:var(--warn)}
+.rhead{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted)}
+.rnum{font-weight:700; color:var(--ink)}
+.rmark{margin-left:auto; font-size:18px; font-weight:700; color:var(--bad)}
+.ritem.ok .rmark{color:var(--ok)} .ritem.almost .rmark{color:var(--warn)}
+.ritem .eq{font-size:22px; padding:2px 0}
+.rline{font-size:15px; margin:3px 0}
+.rline .math{font-size:19px}
+.rl{color:var(--muted); font-size:14px}
+.rmsg{font-size:14px; margin:4px 0; color:var(--ink)}
+.rsteps{margin-top:6px; font-size:14px; font-weight:600; color:var(--accent); padding:6px 0}
+.ritem .steps-card{margin:6px 0 0; border:none; padding:6px 0 0}
+.fbk h2{font-size:18px; margin:0 0 6px}
+.fbk h3{font-size:15px; margin:14px 0 4px}
+.fbk h3.g1{color:var(--ok)} .fbk h3.g2{color:var(--warn)} .fbk h3.g3{color:var(--bad)}
+.fbk ul{margin:0; padding-left:20px} .fbk li{margin:6px 0}
+.fbk p{margin:8px 0 0}
+.plinks{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px}
+.plink{font-size:14px; padding:7px 10px; border-radius:10px; background:var(--accent-soft); color:var(--accent); font-weight:600; text-align:left}
+.tips li{font-size:15px}
 .hidden{display:none !important}
 </style>
 </head>
@@ -926,13 +968,13 @@ function binomTask(level, p, q, typ, backward, swap3) {
     rows.push({ e: d.formulaRow, note: 'ausrechnen' });
     rows.push({ e: monosHTML(d.expanded), note: null });
     if (rows[2].e === rows[1].e) { rows.pop(); rows[1].note = null; }
-    return { level, html: d.factHTML, rows, result: d.normal, vars: tVarsM([p, q]), factor: false, answer: plainMonos(d.normal), typ };
+    return { level, html: d.factHTML, rows, result: d.normal, vars: tVarsM([p, q]), factor: false, answer: plainMonos(d.normal), typ, p, q };
   }
   rows.push({ e: monosHTML(d.normal), note: 'als ' + FORMULA[typ] + ' schreiben' });
   rows.push({ e: d.formulaRow, note: name + ' rückwärts' });
   rows.push({ e: d.factHTML, note: null });
   if (rows[1].e === rows[0].e) { rows.splice(1, 1); rows[0].note = name + ' rückwärts'; }
-  return { level, html: monosHTML(d.normal), rows, result: d.normal, vars: tVarsM([p, q]), factor: true, answer: d.factPlain, typ };
+  return { level, html: monosHTML(d.normal), rows, result: d.normal, vars: tVarsM([p, q]), factor: true, answer: d.factPlain, typ, p, q };
 }
 const tVarsM = ms => [...new Set(ms.flatMap(m => Object.keys(m.v)))].sort();
 
@@ -1638,6 +1680,7 @@ const bind = () => {
 // ---------- Router ----------
 function route() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
+  if (h[0] === 'test') return showTest();
   const tp = topicById(h[0]);
   if (tp && h[1]) return showTask(tp, +h[1]);
   if (tp) return showLevels(tp);
@@ -1656,6 +1699,7 @@ function showHome() {
     <div class="hero"><h1>Terme und Gleichungen</h1><p>Wähle ein Thema zum Üben.</p></div>
     ${TOPICS.map(t => `<button class="tile" ${t.soon ? 'disabled' : `data-go="#/${t.id}"`}>
         <span class="ico math"><span>${t.ico}</span></span><span><b>${t.title}</b><small>${t.soon ? 'kommt bald' : t.levels.length + ' Stufen · mit Lösungsweg'}</small></span>${t.soon ? '' : '<span class="arrow">›</span>'}</button>`).join('')}
+    <button class="tile testtile" data-go="#/test"><span class="ico">✎</span><span><b>Selbsttest</b><small>${testRunning() ? 'Test läuft – weitermachen' : testDone() ? 'Auswertung ansehen oder neuen Test starten' : '24 Aufgaben aus allen Themen · Auswertung am Ende'}</small></span><span class="arrow">›</span></button>
     ${isStandalone() ? '' : `<div class="install"><b>📲 Als App speichern</b>
       ${ios ? 'In Safari unten auf <b style="display:inline">Teilen</b> tippen, dann <b style="display:inline">„Zum Home-Bildschirm“</b>.'
             : 'Im Browser-Menü <b style="display:inline">⋮</b> auf <b style="display:inline">„App installieren“</b> bzw. „Zum Startbildschirm hinzufügen“ tippen.'}
@@ -1687,28 +1731,32 @@ let cur = null; // {tp, level, task, input, state:'input'|'ok'|'bad'|'almost', t
 function newTask(tp, level) { cur = { tp, level, task: tp.make(level), input: '', state: 'input', tries: 0, showSteps: false, msg: '', hint: '' }; }
 function showTask(tp, level) {
   if (!tp.levels.find(l => l.id === level)) return go('#/' + tp.id);
-  if (!cur || cur.tp !== tp || cur.level !== level) newTask(tp, level);
+  if (!cur || cur.testMode || cur.tp !== tp || cur.level !== level) newTask(tp, level);
   renderTask();
 }
-function inputHTML() {
-  const s = cur.input, caret = cur.state === 'input' ? '<span class="cursor"></span>' : '';
-  if (cur.tp.mode === 'ineq') {
+function inputHTML(it = cur) {
+  const s = it.input, caret = it.state === 'input' ? '<span class="cursor"></span>' : '';
+  if (it.tp.mode === 'ineq') {
     if (s === '∅') return `<i>L</i>&nbsp;=&nbsp;{ }${caret}`;
     if (s === 'ℚ') return `<i>L</i>&nbsp;=&nbsp;ℚ${caret}`;
-    const v = `<i>${cur.task.v}</i>`, m = s.match(/^([<>≤≥])?(.*)$/);
+    const v = `<i>${it.task.v}</i>`, m = s.match(/^([<>≤≥])?(.*)$/);
     const rel = m[1] ? relHTML(m[1]) : '<span class="ph">?</span>';
     return `<i>L</i>&nbsp;=&nbsp;{${v}&nbsp;∈&nbsp;ℚ&nbsp;|&nbsp;${v}&nbsp;${rel}&nbsp;${m[2].replace(/-/g, '−')}${caret}}`;
   }
-  if (cur.tp.mode === 'term') {
+  if (it.tp.mode === 'term') {
     const shown = s.replace(/-/g, '−').replace(/(.)([+−])/g, '$1 $2 ').replace(/([a-z])/g, '<i>$1</i>');
     return shown + caret;
   }
-  const lab = cur.task.label || '<i>L</i>&nbsp;=&nbsp;';
+  const lab = it.task.label || '<i>L</i>&nbsp;=&nbsp;';
   if (s === '∅') return `${lab}{ }${caret}`;
   if (s === 'ℚ') return `${lab}ℚ${caret}`;
   const fmt = v => v.replace(/-/g, '−').replace(/;/g, ';&nbsp;');
   if (s.startsWith('ℚ\\')) return `${lab}ℚ&nbsp;\\&nbsp;{${fmt(s.slice(2))}${caret}}`;
   return `${lab}{${fmt(s)}${caret}}`;
+}
+function hintText(tp, t) {
+  const term = tp.mode === 'term';
+  return tp.mode === 'ineq' ? 'Zeichen antippen, dann die Zahl · Dezimalzahl oder Bruch mit / · Sonderfälle: { } oder ℚ' : t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }');
 }
 function keysHTML() {
   const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
@@ -1747,6 +1795,7 @@ function keysHTML() {
     ${K('∅', '{ }')}${cur.tp.allExcept ? K('ℚ\\', 'ℚ\\{ }', 'qx') : K('ℚ')}<button class="go" data-k="ok">Prüfen</button></div>`;
 }
 function renderTask() {
+  if (cur.testMode) return renderTestTask();
   const tp = cur.tp, lv = tp.levels.find(l => l.id === cur.level), st = statFor(tp.id, cur.level), t = cur.task;
   const term = tp.mode === 'term', open = cur.state === 'input';
   app.innerHTML = `
@@ -1756,7 +1805,7 @@ function renderTask() {
       <div class="q">${tp.prompt(lv, t)}</div>
       <div class="eq math">${t.html}</div>
       <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
-      ${open ? `<div class="hint">${tp.mode === 'ineq' ? 'Zeichen antippen, dann die Zahl · Dezimalzahl oder Bruch mit / · Sonderfälle: { } oder ℚ' : t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>
+      ${open ? `<div class="hint">${hintText(tp, t)}</div>
       <div class="kbd">⌨ Du kannst auch die Tastatur benutzen: <b>Enter</b> = Prüfen · <b>Rücktaste</b> = löschen${tp.mode === 'ineq' ? ' · <b>&lt;</b> <b>&gt;</b> bzw. <b>&lt;=</b> <b>&gt;=</b> für ≤ ≥ · <b>{</b> = leere Menge · <b>q</b> = ℚ' : term ? ' · <b>^2</b> = ²' : ' · <b>{</b> = leere Menge' + (tp.allExcept ? ' · <b>q</b> = ℚ \\ { }' : ' · <b>q</b> = ℚ')}</div>` : `<div class="kbd">⌨ <b>Enter</b> = ${cur.state === 'ok' ? 'nächste Aufgabe' : 'nochmal'} · <b>L</b> = Lösungsweg${cur.state !== 'ok' ? ' · <b>N</b> = nächste Aufgabe' : ''}</div>`}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
@@ -1848,7 +1897,7 @@ function press(k) {
   if (k === 'del') s = ['∅', 'ℚ', 'ℚ\\'].includes(cur.input) ? '' : s.slice(0, -1);
   else if (k === 'clr') s = '';
   else if (k === '∅' || k === 'ℚ' || k === 'ℚ\\') s = k;
-  else if (k === 'ok') return check();
+  else if (k === 'ok') return cur.testMode ? testNext() : check();
   else if ('<>≤≥'.includes(k)) s = k + s.replace(/^[<>≤≥]/, '');
   else if (s.length < 60) s += k;
   cur.input = s;
@@ -1877,6 +1926,7 @@ function check() {
   renderTask();
 }
 function action(a) {
+  if (a.startsWith('t') && testAction(a)) return;
   if (a === 'retry') { cur.state = 'input'; cur.showSteps = false; }
   else if (a === 'steps') cur.showSteps = !cur.showSteps;
   else if (a === 'next') newTask(cur.tp, cur.level);
@@ -1887,7 +1937,8 @@ function action(a) {
 // Tastatur am Computer
 let powNext = false;
 document.addEventListener('keydown', e => {
-  if (!cur || !/^#\/[a-z]+\/\d/.test(location.hash)) return;
+  const inTest = cur && cur.testMode && TEST && !TEST.submitted && location.hash.startsWith('#/test');
+  if (!cur || !(inTest || /^#\/[a-z]+\/\d/.test(location.hash))) return;
   if (cur.state !== 'input') {
     if (e.key === 'Enter') action(cur.state === 'ok' ? 'next' : 'retry');
     else if (e.key === 'l' || e.key === 'L') action('steps');
@@ -1909,6 +1960,174 @@ document.addEventListener('keydown', e => {
   powNext = term && e.key === '^';
   if (k) { e.preventDefault(); press(k); }
 });
+
+// ================================================================
+//  Selbsttest: 4 Aufgaben je Thema, Auswertung erst am Ende
+// ================================================================
+const TEST_KEY = 'mathe-selbsttest-v1';
+const TEST_PLAN = [
+  ['terme', [2, 5, 6, 7]], ['binom', [1, 2, 3, 4]], ['gl', [2, 3, 4, [5, 6]]],
+  ['np', [1, 2, 4, 5]], ['bruch', [1, 3, [4, 5], 6]], ['ungl', [[1, 3], 2, 4, [5, 7]]],
+];
+let TEST = null;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function buildTest(seed) { // gleicher Seed -> gleiche Aufgaben (so überlebt der Test ein Neuladen)
+  const orig = Math.random; Math.random = mulberry32(seed);
+  try {
+    const items = [];
+    for (const [id, lvls] of TEST_PLAN) {
+      const tp = topicById(id);
+      for (const l of lvls) { const level = Array.isArray(l) ? pick(l) : l; items.push({ tp, level, task: tp.make(level), input: '', state: 'input', testMode: true }); }
+    }
+    return items;
+  } finally { Math.random = orig; }
+}
+function saveTest() {
+  try { localStorage.setItem(TEST_KEY, JSON.stringify({ seed: TEST.seed, start: TEST.start, end: TEST.end || null, idx: TEST.idx, submitted: TEST.submitted, inputs: TEST.items.map(i => i.input) })); } catch (e) { }
+}
+function loadTest() {
+  try {
+    const d = JSON.parse(localStorage.getItem(TEST_KEY)); if (!d) return null;
+    const items = buildTest(d.seed);
+    d.inputs.forEach((v, i) => { if (items[i]) items[i].input = v || ''; });
+    if (d.submitted) items.forEach(it => it.state = 'done');
+    return { ...d, items, open: new Set(), msg: '' };
+  } catch (e) { return null; }
+}
+function testDone() { try { const d = JSON.parse(localStorage.getItem(TEST_KEY)); return !!(d && d.submitted); } catch (e) { return false; } }
+function testRunning() { try { const d = JSON.parse(localStorage.getItem(TEST_KEY)); return !!(d && !d.submitted); } catch (e) { return false; } }
+function newTest() {
+  TEST = { seed: (Math.random() * 2147483647) | 0, start: Date.now(), end: null, idx: 0, submitted: false, open: new Set(), msg: '' };
+  TEST.items = buildTest(TEST.seed); saveTest();
+}
+function evaluate(tp, task, input) {
+  if (!input.trim()) return { status: 'empty' };
+  if (tp.mode === 'ineq' || tp.mode === 'term') { const r = tp.check(input, task); return { status: r.status, msg: r.msg }; }
+  const ans = parseAnswer(input);
+  return { status: !ans ? 'invalid' : solEqual(ans, task.sol) ? 'ok' : 'bad' };
+}
+function showTest() {
+  if (!TEST) TEST = loadTest();
+  if (!TEST) return renderTestStart();
+  if (TEST.submitted) return renderTestResult();
+  cur = TEST.items[TEST.idx]; renderTestTask();
+}
+function renderTestStart() {
+  app.innerHTML = `
+    <div class="top"><button class="back" aria-label="Zurück" data-go="#/">‹</button><h1>Selbsttest<span class="sub">Terme und Gleichungen</span></h1></div>
+    <div class="task tstart">
+      <p><b>24 Aufgaben</b> aus allen sechs Themen – je vier pro Thema, von leicht bis schwer.</p>
+      <p>Du bekommst <b>erst am Ende</b> eine Rückmeldung: deine Punkte, die richtigen Lösungen und zu jeder Aufgabe den Lösungsweg.</p>
+      <p>Du kannst zwischen den Aufgaben hin- und herspringen und Antworten ändern, bis du den Test abgibst.</p>
+      <p class="muted">Der Test zählt nicht für die Note. Er zeigt dir, was du schon kannst.</p>
+    </div>
+    <div class="actions"><button class="primary full" data-a="tstart">Test starten</button></div>`;
+  bind();
+}
+function renderTestTask() {
+  const it = cur, i = TEST.idx, n = TEST.items.length, t = it.task, tp = it.tp, lv = tp.levels.find(l => l.id === it.level);
+  saveTest();
+  const answered = TEST.items.filter(x => x.input.trim()).length;
+  app.innerHTML = `
+    <div class="top"><button class="back" aria-label="Zur Startseite" data-go="#/">‹</button>
+      <h1>Selbsttest<span class="sub">Aufgabe ${i + 1} von ${n} · ${tp.title}</span></h1><span class="pill">${answered}/${n}</span></div>
+    <div class="tdots">${TEST.items.map((x, j) => `<button class="tdot${j === i ? ' cur' : ''}${x.input.trim() ? ' done' : ''}" data-t="${j}" aria-label="Aufgabe ${j + 1}">${j + 1}</button>`).join('')}</div>
+    <div class="task">
+      <div class="q">${tp.prompt(lv, t)}</div>
+      <div class="eq math">${t.html}</div>
+      <div class="answer math">${tp.mode === 'term' ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML(it)}</span></div>
+      <div class="hint">${hintText(tp, t)}</div>
+      <div class="kbd">⌨ <b>Enter</b> = nächste Aufgabe</div>
+    </div>
+    ${keysHTML().replace('>Prüfen<', '>' + (i < n - 1 ? 'Weiter ›' : 'Fertig') + '<')}
+    ${TEST.msg ? `<div class="fb info" style="margin-top:12px">${TEST.msg}</div>` : ''}
+    <div class="actions tnav">
+      <button data-a="tprev"${i === 0 ? ' disabled' : ''}>‹ Zurück</button>
+      <button data-a="tsubmit" class="primary">Test abgeben</button>
+    </div>`;
+  bind();
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { TEST.idx = +b.dataset.t; TEST.msg = ''; cur = TEST.items[TEST.idx]; renderTestTask(); });
+  fitAll();
+}
+function testNext() {
+  if (TEST.idx < TEST.items.length - 1) { TEST.idx++; TEST.msg = ''; }
+  else TEST.msg = 'Das war die letzte Aufgabe. Prüfe deine Antworten noch einmal oder gib den Test ab.';
+  cur = TEST.items[TEST.idx]; renderTestTask(); window.scrollTo(0, 0);
+}
+function testAction(a) {
+  if (a === 'tstart') { newTest(); cur = TEST.items[0]; renderTestTask(); window.scrollTo(0, 0); return true; }
+  if (a === 'tprev') { if (TEST.idx > 0) TEST.idx--; TEST.msg = ''; cur = TEST.items[TEST.idx]; renderTestTask(); return true; }
+  if (a === 'tsubmit') {
+    const open = TEST.items.filter(x => !x.input.trim()).length;
+    if (open && !TEST.confirm) { TEST.confirm = true; TEST.msg = `Noch ${open} ${open === 1 ? 'Aufgabe ist' : 'Aufgaben sind'} ohne Antwort. Tippe nochmal auf „Test abgeben“, wenn du wirklich fertig bist.`; renderTestTask(); return true; }
+    TEST.submitted = true; TEST.end = Date.now(); TEST.msg = '';
+    TEST.items.forEach(x => { x.state = 'done'; x.res = evaluate(x.tp, x.task, x.input); });
+    saveTest(); renderTestResult(); window.scrollTo(0, 0); return true;
+  }
+  if (a === 'tnew') { try { localStorage.removeItem(TEST_KEY); } catch (e) { } TEST = null; cur = null; renderTestStart(); window.scrollTo(0, 0); return true; }
+  return false;
+}
+function correctHTML(it) {
+  const t = it.task, tp = it.tp;
+  if (tp.mode === 'term') return '= ' + (t.factor ? t.rows[t.rows.length - 1].e : monosHTML(t.result));
+  if (tp.mode === 'ineq') return ineqSolHTML(t.sol, t.v, t.dec);
+  return solHTML(t.sol);
+}
+function renderTestResult() {
+  TEST.items.forEach(x => { x.state = 'done'; if (!x.res) x.res = evaluate(x.tp, x.task, x.input); });
+  const n = TEST.items.length, ok = TEST.items.filter(x => x.res.status === 'ok').length;
+  const mins = TEST.end && TEST.start ? Math.max(1, Math.round((TEST.end - TEST.start) / 60000)) : null;
+  const topics = TEST_PLAN.map(([id]) => { const its = TEST.items.filter(x => x.tp.id === id); return { tp: topicById(id), ok: its.filter(x => x.res.status === 'ok').length, n: its.length }; });
+  const item = (x, j) => {
+    const st = x.res.status, good = st === 'ok', cls = good ? 'ok' : st === 'almost' ? 'almost' : 'bad';
+    const yours = x.input.trim() ? (x.tp.mode === 'term' ? '= ' : '') + inputHTML(x) : '<span class="muted">keine Antwort</span>';
+    return `<div class="ritem ${cls}">
+      <div class="rhead"><span class="rnum">${j + 1}</span><span class="rtopic">${x.tp.title}</span><span class="rmark">${good ? '✔' : st === 'almost' ? '!' : '✘'}</span></div>
+      <div class="eq math">${x.task.html}</div>
+      <div class="rline"><span class="rl">Deine Antwort:</span> <span class="math">${yours}</span></div>
+      ${good ? '' : `<div class="rline"><span class="rl">Richtig:</span> <span class="math">${correctHTML(x)}</span></div>`}
+      ${!good && x.res.msg ? `<div class="rmsg">${x.res.msg}</div>` : ''}
+      ${st === 'invalid' ? '<div class="rmsg">Diese Eingabe konnte nicht gelesen werden.</div>' : ''}
+      <button class="rsteps" data-open="${j}">${TEST.open.has(j) ? 'Lösungsweg ▴' : 'Lösungsweg ▾'}</button>
+      ${TEST.open.has(j) ? x.tp.steps(x.task) : ''}
+    </div>`;
+  };
+  // Rückmeldung: Stärken, Lücken, direkte Links zum Üben
+  const groups = { top: [], good: [], weak: [] };
+  for (const b of topics) {
+    const missed = TEST.items.filter(x => x.tp.id === b.tp.id && x.res.status !== 'ok');
+    const links = [...new Map(missed.map(x => [x.level, x])).values()].sort((p, q) => p.level - q.level).map(x => {
+      const lv = x.tp.levels.find(l => l.id === x.level);
+      return `<button class="plink" data-go="#/${x.tp.id}/${x.level}">Stufe ${lv.id}: ${lv.title} ›</button>`;
+    }).join('');
+    if (b.ok === b.n) groups.top.push(`<li><b>${b.tp.title}</b> – alles richtig!</li>`);
+    else if (b.ok === b.n - 1) groups.good.push(`<li><b>${b.tp.title}</b> (${b.ok} von ${b.n}) – fast alles richtig. Zum Festigen:<div class="plinks">${links}</div></li>`);
+    else groups.weak.push(`<li><b>${b.tp.title}</b> (${b.ok} von ${b.n}) – übe diese Stufen:<div class="plinks">${links}</div></li>`);
+  }
+  const tips = [...new Set(TEST.items.filter(x => x.res.status !== 'ok' && x.res.msg).map(x => x.res.msg))].slice(0, 3);
+  const allRight = !groups.good.length && !groups.weak.length;
+  const fbHTML = `<div class="task fbk"><h2>Deine Rückmeldung</h2>
+    ${allRight ? '<p><b>Super – du hast alles richtig gelöst!</b> Du beherrschst alle Themen dieser Reihe.</p>' : ''}
+    ${groups.top.length ? `<h3 class="g1">Das kannst du schon richtig gut</h3><ul>${groups.top.join('')}</ul>` : ''}
+    ${groups.good.length ? `<h3 class="g2">Das klappt schon gut</h3><ul>${groups.good.join('')}</ul>` : ''}
+    ${groups.weak.length ? `<h3 class="g3">Hier solltest du noch üben</h3><ul>${groups.weak.join('')}</ul>` : ''}
+    ${tips.length ? `<h3>Tipps zu deinen Fehlern</h3><ul class="tips">${tips.map(m => `<li>${m}</li>`).join('')}</ul>` : ''}
+    ${allRight ? '' : '<p class="muted">Tippe auf eine Stufe, um sie direkt in der App zu üben. Zu dieser Auswertung kommst du jederzeit über „Selbsttest“ auf der Startseite zurück.</p>'}
+  </div>`;
+  app.innerHTML = `
+    <div class="top"><button class="back" aria-label="Zur Startseite" data-go="#/">‹</button><h1>Auswertung<span class="sub">Selbsttest${mins ? ' · ' + mins + ' Min.' : ''}</span></h1></div>
+    <div class="task score"><div class="big">${ok}<span> von ${n}</span></div><div>Aufgaben richtig gelöst</div>
+      <div class="topics">${topics.map(b => `<div class="trow"><span>${b.tp.title}</span><span class="bar"><i class="${b.ok === b.n ? 'b4' : b.ok === b.n - 1 ? 'b3' : 'b2'}" style="width:${Math.round(100 * b.ok / b.n)}%"></i></span><b>${b.ok}/${b.n}</b></div>`).join('')}</div>
+    </div>
+    ${fbHTML}
+    <div class="rh">Alle Aufgaben – tippe auf „Lösungsweg“, um nachzuschauen</div>
+    ${TEST.items.map(item).join('')}
+    <div class="actions"><button class="primary full" data-a="tnew">Neuen Test starten</button></div>`;
+  bind();
+  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { const j = +b.dataset.open; TEST.open.has(j) ? TEST.open.delete(j) : TEST.open.add(j); renderTestResult(); });
+  app.querySelectorAll('.ritem .eq').forEach(el => fit(el, el, 13));
+  app.querySelectorAll('.steps-card').forEach(c => fit(c.querySelector('.steps'), c.querySelector('.steps-scroll'), 11));
+}
 
 route();
 
