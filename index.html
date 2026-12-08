@@ -139,6 +139,27 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .probe{font-size:14px; margin:10px 2px 0; color:var(--ink)}
 .keys .qx{font-size:19px}
 .tile .ico .fr{font-size:.8em}
+.kbd{display:none; font-size:13px; color:var(--muted); margin-top:6px}
+.kbd b{font-weight:600; color:var(--ink); background:var(--key2); border-radius:5px; padding:0 5px}
+.actions + .kbd, .fb + .kbd{margin:-4px 2px 12px}
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  html,body{font-size:18px}
+  .wrap{max-width:780px; padding-top:32px}
+  .hero h1{font-size:36px}
+  .tile:hover,.level:hover{border-color:var(--accent); box-shadow:0 2px 10px rgba(0,0,0,.06)}
+  .task{padding:22px 24px}
+  .eq{font-size:34px}
+  .answer{font-size:28px; min-height:66px}
+  .keys{max-width:540px; margin:0 auto}
+  .keys button{height:56px}
+  .keys button:hover{filter:brightness(.96)}
+  .actions{max-width:540px; margin-left:auto; margin-right:auto}
+  .actions button:hover{filter:brightness(.97)}
+  .steps{font-size:23px}
+  .branch{font-size:20px}
+  .install{display:none}
+  .kbd{display:block}
+}
 .hidden{display:none !important}
 </style>
 </head>
@@ -1496,7 +1517,8 @@ function renderTask() {
       <div class="q">${tp.prompt(lv, t)}</div>
       <div class="eq math">${t.html}</div>
       <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
-      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>` : ''}
+      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>
+      <div class="kbd">⌨ Du kannst auch die Tastatur benutzen: <b>Enter</b> = Prüfen · <b>Rücktaste</b> = löschen${term ? ' · <b>^2</b> = ²' : ' · <b>{</b> = leere Menge' + (tp.allExcept ? ' · <b>q</b> = ℚ \\ { }' : ' · <b>q</b> = ℚ')}</div>` : `<div class="kbd">⌨ <b>Enter</b> = ${cur.state === 'ok' ? 'nächste Aufgabe' : 'nochmal'} · <b>L</b> = Lösungsweg${cur.state !== 'ok' ? ' · <b>N</b> = nächste Aufgabe' : ''}</div>`}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
     ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
@@ -1612,13 +1634,18 @@ function action(a) {
 let powNext = false;
 document.addEventListener('keydown', e => {
   if (!cur || !/^#\/[a-z]+\/\d/.test(location.hash)) return;
-  if (cur.state !== 'input') { if (e.key === 'Enter') action(cur.state === 'ok' ? 'next' : 'retry'); return; }
+  if (cur.state !== 'input') {
+    if (e.key === 'Enter') action(cur.state === 'ok' ? 'next' : 'retry');
+    else if (e.key === 'l' || e.key === 'L') action('steps');
+    else if (e.key === 'n' || e.key === 'N') action('next');
+    return;
+  }
   const term = cur.tp.mode === 'term';
   let k = null;
   if (term && powNext && /^[23]$/.test(e.key)) k = e.key === '2' ? '²' : '³';
   else if (/^\d$/.test(e.key)) k = e.key;
   else if (term && cur.task.vars.includes(e.key)) k = e.key;
-  else k = ({ Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', ...(term ? { '+': '+', '²': '²', '³': '³', ...(cur.task.factor ? { '(': '(', ')': ')' } : {}) } : { '.': ',', ',': ',', '/': '/', ';': ';' }) })[e.key] || null;
+  else k = ({ Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', ...(term ? { '+': '+', '²': '²', '³': '³', ...(cur.task.factor ? { '(': '(', ')': ')' } : {}) } : { '.': ',', ',': ',', '/': '/', ';': ';', '{': '∅', '}': '∅', q: cur.tp.allExcept ? 'ℚ\\' : 'ℚ', Q: cur.tp.allExcept ? 'ℚ\\' : 'ℚ' }) })[e.key] || null;
   powNext = term && e.key === '^';
   if (k) { e.preventDefault(); press(k); }
 });
