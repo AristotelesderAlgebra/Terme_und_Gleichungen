@@ -160,6 +160,11 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
   .install{display:none}
   .kbd{display:block}
 }
+.keys .rel{background:var(--accent-soft); color:var(--accent); font-size:24px}
+.keys .go.wide3{grid-column:span 3}
+.ph{display:inline-block; min-width:.9em; text-align:center; color:var(--muted); border-bottom:2px dashed var(--muted); line-height:1}
+.steps .note.flipnote{grid-column:1/-1; color:var(--bad); font-weight:600; font-style:normal}
+.numline{display:block; width:100%; max-width:420px; height:auto; margin:8px 0 2px; color:var(--ink)}
 .hidden{display:none !important}
 </style>
 </head>
@@ -205,9 +210,15 @@ const chance = p => Math.random() < p;
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------- Darstellung ----------
+// Dezimalmodus: endliche Dezimalbrüche als Kommazahl anzeigen (für Aufgaben mit Dezimalzahlen)
+let DEC_MODE = false;
+function setDecMode(b) { DEC_MODE = !!b; }
+function isFiniteDec(q) { let d = q.d; while (d % 2 === 0) d /= 2; while (d % 5 === 0) d /= 5; return d === 1; }
+function decStr(q) { return (q.n / q.d).toFixed(6).replace(/0+$/, '').replace(/\.$/, '').replace('.', ','); }
 function numHTML(q) { // Betrag einer Zahl
   q = Q.of(q).abs();
   if (q.isInt()) return String(q.n);
+  if (DEC_MODE && isFiniteDec(q)) return decStr(q);
   return `<span class="fr"><span>${q.n}</span><span>${q.d}</span></span>`;
 }
 function signedNumHTML(q) { q = Q.of(q); return (q.isNeg() ? MINUS : '') + numHTML(q); }
@@ -336,7 +347,7 @@ function solve(left, right) {
     pushLin(termsHTML(lin()), termsHTML(linR()));
   }
   if (!a.isOne()) {
-    if (a.isInt()) last().op = '| : ' + (a.isNeg() ? '(' + signedNumHTML(a) + ')' : numHTML(a));
+    if (a.isInt() || (DEC_MODE && isFiniteDec(a))) last().op = '| : ' + (a.isNeg() ? '(' + signedNumHTML(a) + ')' : numHTML(a));
     else { const r = new Q(1).div(a); last().op = '| · ' + (r.isNeg() ? '(' + signedNumHTML(r) + ')' : numHTML(r)); }
     d = d.div(a); a = new Q(1);
     pushLin(termsHTML(lin()), signedNumHTML(d));
@@ -540,7 +551,7 @@ function makeTask(level) {
   throw new Error('Kein gültiger Aufgabenvorschlag für Stufe ' + level);
 }
 
-if (typeof module !== 'undefined') module.exports = { gcd, PROD, T, MUL, termsHTML, collect, coeffs, termBody, mulTerms, MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
+if (typeof module !== 'undefined') module.exports = { setDecMode, isFiniteDec, withConst, gcd, PROD, T, MUL, termsHTML, collect, coeffs, termBody, mulTerms, MINUS, rnd, pick, nz, chance, shuffle, numHTML, signedNumHTML, joinSigned, Q, solve, makeTask, parseAnswer, solEqual, solHTML, sideHTML, evalParts, LEVELS, GEN, partTerms };
 
 // ================================================================
 //  Mathe-Trainer – Aufgaben-Engine "Terme zusammenfassen"
@@ -1384,6 +1395,217 @@ function decHTML(q) { // endlicher Dezimalbruch als Text mit Komma, sonst null
 
 if (typeof module !== 'undefined') module.exports = { makeBruchTask, bruchSolve, BRUCH_LEVELS, evalFrac, fsideHTML, decHTML, BRGEN, LF, FR, DEN };
 
+// ================================================================
+//  Terme und Gleichungen – "Ungleichungen" (Buch 2.12)
+//  (nutzt solve, T, MUL, evalParts, withConst, GEN, setDecMode … aus engine.js)
+// ================================================================
+const REL_FLIP = { '<': '>', '>': '<', '≤': '≥', '≥': '≤' };
+const relHTML = r => ({ '<': '&lt;', '>': '&gt;', '≤': '≤', '≥': '≥' })[r];
+function relHolds(a, rel, b) { const c = Q.of(a).cmp(Q.of(b)); return rel === '<' ? c < 0 : rel === '>' ? c > 0 : rel === '≤' ? c <= 0 : c >= 0; }
+
+// Lösungsmenge direkt aus der Ungleichung berechnen (unabhängig vom angezeigten Weg)
+function ineqSolution(left, right, rel) {
+  const f = x => evalParts(left, x).sub(evalParts(right, x));
+  const f0 = f(0), f1 = f(1), f2 = f(2);
+  if (!f2.sub(f1.mul(2)).add(f0).isZero()) return null;          // nicht linear
+  const A = f1.sub(f0), B = f0;
+  if (A.isZero()) return relHolds(B, rel, 0) ? { type: 'all' } : { type: 'empty' };
+  return { type: 'rel', rel: A.isNeg() ? REL_FLIP[rel] : rel, v: B.neg().div(A) };
+}
+function inSol(sol, x) {
+  if (sol.type === 'all') return true;
+  if (sol.type === 'empty') return false;
+  return relHolds(x, sol.rel, sol.v);
+}
+
+function ineqSolve(task) {
+  const res = solve(task.left, task.right);
+  let rel = task.rel;
+  const rows = res.rows.map(r => {
+    const row = { ...r, rel };
+    if (r.op && /^\| [:·] \(−/.test(r.op)) {
+      row.note = (r.op.includes(':') ? 'durch' : 'mal') + ' negative Zahl → Zeichen umdrehen!';
+      row.flip = true; rel = REL_FLIP[rel];
+    }
+    return row;
+  });
+  const sol = ineqSolution(task.left, task.right, task.rel);
+  return { rows, sol };
+}
+
+// ---------- Generatoren ----------
+const UV = () => chance(0.6) ? 'x' : pick(['a', 'y', 'z', 'u', 'w', 'm', 'r', 'v', 'b']);
+const R2 = () => pick(['<', '>']), R4 = () => pick(['<', '>', '≤', '≥']), RLE = () => pick(['≤', '≥']);
+const xsI = () => rnd(-10, 12);
+const K = c => Q.of(c).isZero() ? [] : [T(c)];   // Konstante (0 → leere Seite, wird als 0 angezeigt)
+function posForm(s) { // positive Koeffizienten
+  const a = rnd(2, 9), b = nz(-20, 20);
+  switch (rnd(1, 5)) {
+    case 1: return { left: [T(1, 1), T(b)], right: K(s + b) };
+    case 2: return { left: [T(b), T(1, 1)], right: K(s + b) };
+    case 3: return { left: [T(a, 1)], right: K(a * s) };
+    default: return { left: [T(a, 1), T(b)], right: K(a * s + b) };
+  }
+}
+function negForm(s) { // Koeffizient negativ -> Zeichen umdrehen
+  const a = rnd(2, 9), b = nz(-25, 25);
+  switch (rnd(1, 4)) {
+    case 1: return { left: [T(-a, 1)], right: K(-a * s) };
+    case 2: return { left: [T(b), T(-a, 1)], right: K(b - a * s) };
+    case 3: return { left: [T(-a, 1), T(b)], right: K(b - a * s) };
+    case 4: return { left: [T(b), T(-1, 1)], right: K(b - s) };
+  }
+}
+function decForm() { // Dezimalzahlen, z. B. 16u − 1,7 > 4,7  oder  2,3 + 1,4m < 9,3
+  const a = new Q(rnd(2, 40) * (chance(0.25) ? -1 : 1), pick([1, 10, 10])), b = new Q(nz(-90, 90), 10);
+  const s = new Q(rnd(-20, 30), pick([1, 1, 2, 10]));
+  const c = a.mul(s).add(b);
+  if (!isFiniteDec(c) || c.d > 100) return null;
+  const left = chance(0.4) ? [T(b), T(a, 1)] : [T(a, 1), T(b)];
+  return { left, right: K(c), dec: true };
+}
+function fracForm() { // Bruch-Koeffizienten, z. B. −1/2 x + 3/4 > −5/8
+  const a = new Q(nz(-5, 5), pick([2, 3, 4, 5, 8])), b = new Q(nz(-9, 9), pick([2, 3, 4, 8]));
+  if (a.isInt()) return null;
+  const s = new Q(rnd(-12, 12), pick([1, 1, 2, 4]));
+  const c = a.mul(s).add(b);
+  if (c.d > 24 || Math.abs(c.n) > 99) return null;
+  return { left: [T(a, 1), T(b)], right: K(c) };
+}
+function bothForm() { // x auf beiden Seiten / zusammenfassen
+  const r = rnd(1, 10);
+  if (r <= 5) return GEN[3]();
+  if (r <= 8) return GEN[5]();
+  // a·x + b·x  ⋚  c   bzw.  a·x + b·x ⋚ d·x + e
+  const s = xsI(), a = nz(-9, 9), b = nz(-9, 9);
+  if (a + b === 0) return null;
+  const left = [T(a, 1), T(b, 1)];
+  const right = chance(0.5) ? [T(nz(-6, 6), 1)] : [];
+  const R = withConst(left, right, s, 80);
+  return R && { left, right: R };
+}
+function specialForm() { // L = ℚ oder L = { }
+  const g = specialRaw();
+  if (!g || [...g.left, ...g.right].some(t => t.c.isZero())) return null;
+  return g;
+}
+function specialRaw() {
+  const a = nz(-6, 6), b = nz(-15, 15), d = nz(-15, 15), k = rnd(1, 5);
+  if (b === d) return null;
+  switch (rnd(1, 4)) {
+    case 1: return { left: [T(b), T(a + k, 1)], right: [T(k, 1), T(d), T(a, 1)] };          // 5 + 3x < x + 8 + 2x
+    case 2: return { left: [T(b), T(a, 1)], right: [T(a + k, 1), T(d), T(-k, 1)] };         // 5 − x < 2x + 1 − 3x
+    case 3: return { left: [T(1, 1)], right: [T(1, 1), T(nz(-9, 9))] };                     // x < x + 1
+    case 4: return { left: [T(a * 7, 1), T(b)], right: [T(a * 7, 1), T(d)] };               // 29x − 3 < 29x + 3
+  }
+}
+
+const UGEN = {
+  1() { const s = xsI(); return { ...posForm(s), rel: R2() }; },
+  2() { const s = xsI(); return { ...negForm(s), rel: R2() }; },
+  3() { const s = xsI(); return { ...(chance(0.5) ? posForm(s) : negForm(s)), rel: RLE() }; },
+  4() { const g = bothForm(); return g && { left: g.left, right: g.right, rel: R4() }; },
+  5() { const g = chance(0.55) ? decForm() : fracForm(); return g && { ...g, rel: R4() }; },
+  6() {
+    if (chance(0.45)) { const g = bothForm(); return g && { left: g.left, right: g.right, rel: R4() }; }
+    const g = specialForm(); return g && { ...g, rel: R4(), special: true };
+  },
+  7() {
+    const r = rnd(1, 20);
+    if (r <= 8) { const g = GEN[4](); return g && { left: g.left, right: g.right, rel: R4() }; }
+    if (r <= 13) { const g = GEN[5](); return g && { left: g.left, right: g.right, rel: R4() }; }
+    if (r <= 17) { const s = xsI(); return { ...negForm(s), rel: R4() }; }
+    const g = specialForm(); return g && { ...g, rel: R4(), special: true };
+  },
+};
+const UNGL_LEVELS = [
+  { id: 1, title: 'Einfache Ungleichungen', ex: '2<i>x</i> + 3 &lt; 11' },
+  { id: 2, title: 'Zeichen umdrehen', ex: '−4<i>x</i> &lt; 20' },
+  { id: 3, title: 'Mit ≤ und ≥', ex: '7 − 3<i>x</i> ≥ −8' },
+  { id: 4, title: '<i>x</i> auf beiden Seiten', ex: '9<i>x</i> + 4 &gt; 5<i>x</i> − 1' },
+  { id: 5, title: 'Dezimalzahlen und Brüche', ex: '2,3 + 1,4<i>m</i> &lt; 9,3' },
+  { id: 6, title: 'Sonderfälle', ex: '<i>L</i> = ℚ oder <i>L</i> = { }?' },
+  { id: 7, title: 'Gemischt mit Klammern', ex: '3(<i>x</i> − 2) ≤ 5<i>x</i> + 4' },
+];
+
+function makeIneqTask(level) {
+  for (let i = 0; i < 800; i++) {
+    let g; try { g = UGEN[level](); } catch (e) { g = null; }
+    if (!g || !g.left) continue;
+    setDecMode(!!g.dec);
+    try {
+      let res; try { res = ineqSolve(g); } catch (e) { continue; }
+      const sol = res.sol; if (!sol) continue;
+      if (g.special ? sol.type === 'rel' : sol.type !== 'rel') continue;
+      if (sol.type === 'rel') {
+        const v = sol.v;
+        if (Math.abs(v.n / v.d) > 40) continue;
+        if (level === 5) { if (!(g.dec ? isFiniteDec(v) && v.d <= 100 : v.d <= 12)) continue; }
+        else if (!v.isInt()) continue;
+      }
+      const v = UV(), sub = h => h ? h.replace(/<i>x<\/i>/g, `<i>${v}</i>`) : h;
+      const html = sub(sideHTML(g.left) + ' ' + relHTML(g.rel) + ' ' + sideHTML(g.right));
+      const rows = res.rows.map(r => ({ ...r, l: sub(r.l), r: sub(r.r), op: sub(r.op) }));
+      return { level, html, left: g.left, right: g.right, rel: g.rel, rows, sol, v, dec: !!g.dec, prompt: 'Bestimme die Lösungsmenge.' };
+    } finally { setDecMode(false); }
+  }
+  throw new Error('Keine Ungleichung für Stufe ' + level);
+}
+
+// ---------- Darstellung der Lösungsmenge ----------
+function ineqSolHTML(sol, v, dec) {
+  if (sol.type === 'all') return '<i>L</i> = ℚ';
+  if (sol.type === 'empty') return '<i>L</i> = { }';
+  setDecMode(dec); const n = signedNumHTML(sol.v); setDecMode(false);
+  return `<i>L</i> = {<i>${v}</i> ∈ ℚ | <i>${v}</i> ${relHTML(sol.rel)} ${n}}`;
+}
+function numberLineSVG(sol) {
+  const W = 330, H = 58, y = 26, red = '#d4443a';
+  const v = sol.type === 'rel' ? sol.v.n / sol.v.d : 0;
+  const c = Math.round(v), lo = c - 5, X = t => 22 + (t - lo) * 28.6;
+  let g = `<line x1="8" y1="${y}" x2="${W - 6}" y2="${y}" stroke="currentColor" stroke-width="1.4"/><path d="M${W - 6} ${y} l-8 -4 v8 z" fill="currentColor"/>`;
+  for (let t = lo; t <= lo + 10; t++) g += `<line x1="${X(t)}" y1="${y - 5}" x2="${X(t)}" y2="${y + 5}" stroke="currentColor" stroke-width="1"/><text x="${X(t)}" y="${y + 20}" font-size="11" text-anchor="middle" fill="currentColor">${t < 0 ? '−' + (-t) : t}</text>`;
+  if (sol.type === 'all') g += `<line x1="8" y1="${y}" x2="${W - 14}" y2="${y}" stroke="${red}" stroke-width="5" opacity=".85"/>`;
+  if (sol.type === 'rel') {
+    const xv = X(v), left = sol.rel === '<' || sol.rel === '≤';
+    g += `<line x1="${xv}" y1="${y}" x2="${left ? 8 : W - 14}" y2="${y}" stroke="${red}" stroke-width="5" opacity=".85"/>`;
+    const strict = sol.rel === '<' || sol.rel === '>';
+    g += `<circle cx="${xv}" cy="${y}" r="5.5" fill="${strict ? 'var(--card)' : red}" stroke="${red}" stroke-width="2"/>`;
+  }
+  return `<svg class="numline" viewBox="0 0 ${W} ${H}" role="img" aria-label="Zahlengerade">${g}</svg>`;
+}
+
+// ---------- Eingabe prüfen ----------
+// Eingabe: Zeichen + Zahl, z. B. "<4", "≥−2,5", "≤3/4"; oder "∅" / "ℚ"
+function checkIneq(input, task) {
+  const s = input.replace(/\s+/g, '').replace(/-/g, MINUS);
+  const want = task.sol;
+  let ans;
+  if (s === '∅') ans = { type: 'empty' };
+  else if (s === 'ℚ') ans = { type: 'all' };
+  else {
+    const m = s.match(/^([<>≤≥])(.+)$/);
+    if (!m) return { status: 'invalid', msg: /^[−\d]/.test(s) ? 'Wähle noch das Zeichen: &lt;, &gt;, ≤ oder ≥.' : null };
+    const p = parseAnswer(m[2]);
+    if (!p || p.type !== 'set' || p.vals.length !== 1) return { status: 'invalid' };
+    ans = { type: 'rel', rel: m[1], v: p.vals[0] };
+  }
+  if (ans.type !== want.type) return { status: 'bad' };
+  if (ans.type !== 'rel') return { status: 'ok' };
+  if (ans.rel === want.rel && ans.v.eq(want.v)) return { status: 'ok' };
+  if (ans.v.eq(want.v)) {
+    const dir = r => (r === '<' || r === '≤') ? -1 : 1, strict = r => r === '<' || r === '>';
+    if (dir(ans.rel) !== dir(want.rel) && strict(ans.rel) === strict(want.rel))
+      return { status: 'bad', msg: 'Die Zahl stimmt, aber das Zeichen zeigt in die falsche Richtung. Beim Multiplizieren oder Teilen mit einer negativen Zahl muss es umgedreht werden.' };
+    if (dir(ans.rel) === dir(want.rel))
+      return { status: 'bad', msg: 'Die Zahl stimmt. Prüfe aber, ob sie selbst zur Lösungsmenge gehört: &lt; oder ≤ bzw. &gt; oder ≥?' };
+    return { status: 'bad', msg: 'Die Zahl stimmt, aber das Zeichen nicht.' };
+  }
+  return { status: 'bad' };
+}
+
+if (typeof module !== 'undefined') module.exports = { makeIneqTask, ineqSolution, inSol, checkIneq, ineqSolHTML, numberLineSVG, relHolds, REL_FLIP, UNGL_LEVELS, UGEN };
+
 </script>
 <script>
 // ================================================================
@@ -1394,6 +1616,7 @@ const TOPICS = [
   { id: 'binom', title: 'Binomische Formeln', ico: '(<i>a</i>+<i>b</i>)²', levels: BINOM_LEVELS, make: makeBinomTask, mode: 'term', check: checkBinom, steps: t => termStepsHTML(t), prompt: (lv, t) => t.prompt },
   { id: 'gl', title: 'Gleichungen lösen', ico: '<i>x</i>=?', levels: LEVELS, make: makeTask, mode: 'set', steps: t => stepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
   { id: 'np', title: 'Satz vom Nullprodukt', ico: '<i>a</i>·<i>b</i>=0', levels: NP_LEVELS, make: makeNPTask, mode: 'set', steps: t => npStepsHTML(t), prompt: () => 'Bestimme die Lösungsmenge.' },
+  { id: 'ungl', title: 'Ungleichungen', ico: '<i>x</i>&lt;4', levels: UNGL_LEVELS, make: makeIneqTask, mode: 'ineq', check: checkIneq, steps: t => ineqStepsHTML(t), prompt: (lv, t) => t.prompt },
   { id: 'bruch', title: 'Bruchgleichungen', ico: '<span class="fr"><span>3</span><span><i>x</i></span></span>=1', levels: BRUCH_LEVELS, make: makeBruchTask, mode: 'set', allExcept: true, steps: t => bruchStepsHTML(t), prompt: (lv, t) => t.prompt },
 ];
 const topicById = id => TOPICS.find(t => t.id === id && !t.soon);
@@ -1469,6 +1692,13 @@ function showTask(tp, level) {
 }
 function inputHTML() {
   const s = cur.input, caret = cur.state === 'input' ? '<span class="cursor"></span>' : '';
+  if (cur.tp.mode === 'ineq') {
+    if (s === '∅') return `<i>L</i>&nbsp;=&nbsp;{ }${caret}`;
+    if (s === 'ℚ') return `<i>L</i>&nbsp;=&nbsp;ℚ${caret}`;
+    const v = `<i>${cur.task.v}</i>`, m = s.match(/^([<>≤≥])?(.*)$/);
+    const rel = m[1] ? relHTML(m[1]) : '<span class="ph">?</span>';
+    return `<i>L</i>&nbsp;=&nbsp;{${v}&nbsp;∈&nbsp;ℚ&nbsp;|&nbsp;${v}&nbsp;${rel}&nbsp;${m[2].replace(/-/g, '−')}${caret}}`;
+  }
   if (cur.tp.mode === 'term') {
     const shown = s.replace(/-/g, '−').replace(/(.)([+−])/g, '$1 $2 ').replace(/([a-z])/g, '<i>$1</i>');
     return shown + caret;
@@ -1482,6 +1712,15 @@ function inputHTML() {
 }
 function keysHTML() {
   const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
+  if (cur.tp.mode === 'ineq') {
+    return `<div class="keys">
+      ${K('<', '&lt;', 'rel')}${K('>', '&gt;', 'rel')}${K('≤', '≤', 'rel')}${K('≥', '≥', 'rel')}
+      ${K('7')}${K('8')}${K('9')}${K('del', '⌫', 'k2')}
+      ${K('4')}${K('5')}${K('6')}${K('-', '−')}
+      ${K('1')}${K('2')}${K('3')}${K(',')}
+      ${K('0')}${K('/')}${K('∅', '{ }')}${K('ℚ')}
+      ${K('clr', 'C', 'k2')}<button class="go wide3" data-k="ok">Prüfen</button></div>`;
+  }
   if (cur.tp.mode === 'term' && cur.task.factor) {
     const vars = cur.task.vars.slice(0, 3);
     return `<div class="keys k5">
@@ -1517,12 +1756,12 @@ function renderTask() {
       <div class="q">${tp.prompt(lv, t)}</div>
       <div class="eq math">${t.html}</div>
       <div class="answer math ${open ? '' : cur.state}">${term ? '<span class="eqsign">=</span>' : ''}<span class="inp">${inputHTML()}</span></div>
-      ${open ? `<div class="hint">${t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>
-      <div class="kbd">⌨ Du kannst auch die Tastatur benutzen: <b>Enter</b> = Prüfen · <b>Rücktaste</b> = löschen${term ? ' · <b>^2</b> = ²' : ' · <b>{</b> = leere Menge' + (tp.allExcept ? ' · <b>q</b> = ℚ \\ { }' : ' · <b>q</b> = ℚ')}</div>` : `<div class="kbd">⌨ <b>Enter</b> = ${cur.state === 'ok' ? 'nächste Aufgabe' : 'nochmal'} · <b>L</b> = Lösungsweg${cur.state !== 'ok' ? ' · <b>N</b> = nächste Aufgabe' : ''}</div>`}
+      ${open ? `<div class="hint">${tp.mode === 'ineq' ? 'Zeichen antippen, dann die Zahl · Dezimalzahl oder Bruch mit / · Sonderfälle: { } oder ℚ' : t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }')}</div>
+      <div class="kbd">⌨ Du kannst auch die Tastatur benutzen: <b>Enter</b> = Prüfen · <b>Rücktaste</b> = löschen${tp.mode === 'ineq' ? ' · <b>&lt;</b> <b>&gt;</b> bzw. <b>&lt;=</b> <b>&gt;=</b> für ≤ ≥ · <b>{</b> = leere Menge · <b>q</b> = ℚ' : term ? ' · <b>^2</b> = ²' : ' · <b>{</b> = leere Menge' + (tp.allExcept ? ' · <b>q</b> = ℚ \\ { }' : ' · <b>q</b> = ℚ')}</div>` : `<div class="kbd">⌨ <b>Enter</b> = ${cur.state === 'ok' ? 'nächste Aufgabe' : 'nochmal'} · <b>L</b> = Lösungsweg${cur.state !== 'ok' ? ' · <b>N</b> = nächste Aufgabe' : ''}</div>`}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
     ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
-    ${cur.state === 'bad' ? `<div class="fb bad"><span class="big">✘</span> Leider nicht richtig.</div>` : ''}
+    ${cur.state === 'bad' ? `<div class="fb bad"><span class="big">✘</span><span>Leider nicht richtig.${cur.hint ? ` <span class="why">${cur.hint}</span>` : ''}</span></div>` : ''}
     ${cur.state === 'almost' ? `<div class="fb almost"><span class="big">!</span><span>Fast! Das stimmt, ist aber noch nicht fertig. <span class="why">${cur.hint}</span></span></div>` : ''}
     ${open ? keysHTML() : `
       <div class="actions">
@@ -1591,6 +1830,16 @@ function bruchStepsHTML(t) {
     ${probe ? `<div class="probe">${probe}</div>` : ''}
     <div class="steps"><div class="res">${solHTML(t.sol)}</div></div></div>`;
 }
+function ineqStepsHTML(t) {
+  const row = r => `<div class="l">${r.l}</div><div>${relHTML(r.rel)}</div><div class="r">${r.r}</div>` + (r.op ? `<div class="op">${r.op}</div>` : '<div></div>') + (r.note ? `<div class="note${r.flip ? ' flipnote' : ''}">⇣ ${r.note}</div>` : '');
+  const sol = t.sol;
+  const verdict = sol.type === 'all' ? 'Wahre Aussage – egal, was man einsetzt. Jede Zahl ist Lösung.'
+    : sol.type === 'empty' ? 'Falsche Aussage – egal, was man einsetzt. Es gibt keine Lösung.' : '';
+  return `<div class="steps-card"><h2>Lösungsweg</h2><div class="steps-scroll"><div class="steps">${t.rows.map(row).join('')}</div></div>
+    ${verdict ? `<div class="probe">${verdict}</div>` : ''}
+    <div class="steps"><div class="res">${ineqSolHTML(sol, t.v, t.dec)}</div></div>
+    ${numberLineSVG(sol)}</div>`;
+}
 function press(k) {
   if (cur.state !== 'input') return;
   cur.msg = '';
@@ -1600,14 +1849,19 @@ function press(k) {
   else if (k === 'clr') s = '';
   else if (k === '∅' || k === 'ℚ' || k === 'ℚ\\') s = k;
   else if (k === 'ok') return check();
+  else if ('<>≤≥'.includes(k)) s = k + s.replace(/^[<>≤≥]/, '');
   else if (s.length < 60) s += k;
   cur.input = s;
   renderTask();
 }
 function check() {
   const tp = cur.tp, empty = !cur.input.trim();
-  let status;
-  if (tp.mode === 'term') {
+  let status; cur.hint = '';
+  if (tp.mode === 'ineq') {
+    const r = empty ? { status: 'invalid' } : tp.check(cur.input, cur.task);
+    status = r.status; cur.hint = r.msg || '';
+    if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst eine Lösungsmenge ein.' : (r.msg || 'Diese Eingabe kann ich nicht lesen. Wähle ein Zeichen und gib eine Zahl ein, z. B. &lt; 4 oder ≥ −2,5.');
+  } else if (tp.mode === 'term') {
     const r = empty ? { status: 'invalid' } : tp.check(cur.input, cur.task);
     status = r.status; cur.hint = r.msg || '';
     if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst ein Ergebnis ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiel: ' + (cur.task.factor ? '(<i>x</i> + 3)²' : '3<i>a</i>² − 2<i>ab</i> + 5');
@@ -1642,6 +1896,12 @@ document.addEventListener('keydown', e => {
   }
   const term = cur.tp.mode === 'term';
   let k = null;
+  if (cur.tp.mode === 'ineq') {
+    if (e.key === '=' && /^[<>]/.test(cur.input)) { e.preventDefault(); return press(cur.input[0] === '<' ? '≤' : '≥'); }
+    const mk = { '<': '<', '>': '>', '≤': '≤', '≥': '≥', Backspace: 'del', Enter: 'ok', Escape: 'clr', '-': '-', '.': ',', ',': ',', '/': '/', '{': '∅', '}': '∅', q: 'ℚ', Q: 'ℚ' }[e.key] || (/^\d$/.test(e.key) ? e.key : null);
+    if (mk) { e.preventDefault(); press(mk); }
+    return;
+  }
   if (term && powNext && /^[23]$/.test(e.key)) k = e.key === '2' ? '²' : '³';
   else if (/^\d$/.test(e.key)) k = e.key;
   else if (term && cur.task.vars.includes(e.key)) k = e.key;
