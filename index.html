@@ -207,6 +207,7 @@ button{font:inherit; color:inherit; border:0; background:none; cursor:pointer}
 .plinks{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px}
 .plink{font-size:14px; padding:7px 10px; border-radius:10px; background:var(--accent-soft); color:var(--accent); font-weight:600; text-align:left}
 .tips li{font-size:15px}
+.ver{margin:22px 0 4px; text-align:center; font-size:13px; color:var(--muted)}
 .hidden{display:none !important}
 </style>
 </head>
@@ -421,7 +422,8 @@ function parseAnswer(str) {
   const parts = str.split(';').map(s => s.trim()).filter(s => s.length);
   if (!parts.length) return null;
   const vals = [];
-  for (const p of parts) {
+  for (let p of parts) {
+    p = p.replace(/^\+/, '');                       // +3 wie 3 behandeln
     let m;
     if ((m = p.match(/^(−?)(\d+)(?:,(\d+))?$/))) {
       const intPart = m[2], dec = m[3] || '';
@@ -743,7 +745,7 @@ function parseTermInput(str) {
   if (!s.length) return null;
   const re = /([+−]?)(\d*)((?:[a-z][²³⁴]?)*)/y;
   const monos = [], issues = new Set();
-  let pos = 0, first = true;
+  let pos = 0, first = true, oneUsed = false;
   while (pos < s.length) {
     re.lastIndex = pos; const m = re.exec(s);
     if (!m || m[0].length === 0) return null;
@@ -756,14 +758,14 @@ function parseTermInput(str) {
       v[vm[1]] = (v[vm[1]] || 0) + e;
     }
     let c = m[2] ? parseInt(m[2], 10) : 1;
-    if (m[2] && c === 1 && m[3]) issues.add('one');
+    if (m[2] && c === 1 && m[3]) oneUsed = true;   // 1x gilt als richtig (nur Tipp)
     if (m[2] && c === 0 && (m[3] || monos.length || pos + m[0].length < s.length)) issues.add('zero');
     monos.push(M(m[1] === '−' ? -c : c, v));
     pos += m[0].length; first = false;
   }
   const keys = monos.filter(x => !x.c.isZero()).map(x => mkey(x.v));
   if (new Set(keys).size < keys.length) issues.add('like');
-  return { monos: collectM(monos), issues };
+  return { monos: collectM(monos), issues, oneUsed, order: monos.filter(x => !x.c.isZero()).map(x => mkey(x.v)) };
 }
 function checkTerm(input, task) {
   const r = parseTermInput(input);
@@ -774,11 +776,16 @@ function checkTerm(input, task) {
   if (r.issues.size) {
     const msg = r.issues.has('like') ? 'Gleichartige Terme kommen noch mehrfach vor.'
       : r.issues.has('pow') ? 'Gleiche Variablen in einem Produkt als Potenz schreiben, z. B. <i>a</i>² statt <i>a</i><i>a</i>.'
-      : r.issues.has('one') ? 'Den Faktor 1 lässt man weg: <i>a</i> statt 1<i>a</i>.'
       : 'Summanden mit 0 lässt man weg.';
     return { status: 'almost', msg };
   }
-  return { status: 'ok' };
+  // richtig – ggf. freundlicher Tipp zur üblichen Schreibweise
+  const notes = [];
+  if (r.oneUsed) notes.push('Statt 1<i>x</i> schreibt man meist kurz <i>x</i>.');
+  const normalOrder = want.map(w => mkey(w.v));
+  if (r.order.length === normalOrder.length && r.order.some((k, i) => k !== normalOrder[i]))
+    notes.push('Üblich ist die Reihenfolge ' + monosHTML(want) + ' (alphabetisch, höhere Potenzen zuerst) – deine Reihenfolge ist aber auch richtig.');
+  return { status: 'ok', note: notes.length ? 'Tipp: ' + notes.join(' ') : '' };
 }
 
 // ---------- Generatoren ----------
@@ -1637,8 +1644,12 @@ function checkIneq(input, task) {
   if (ans.rel === want.rel && ans.v.eq(want.v)) return { status: 'ok' };
   if (ans.v.eq(want.v)) {
     const dir = r => (r === '<' || r === '≤') ? -1 : 1, strict = r => r === '<' || r === '>';
-    if (dir(ans.rel) !== dir(want.rel) && strict(ans.rel) === strict(want.rel))
+    if (dir(ans.rel) !== dir(want.rel) && strict(ans.rel) === strict(want.rel)) {
+      const last = task.rows && task.rows[task.rows.length - 1];
+      if (last && last.r === `<i>${task.v}</i>`)   // Lösungsweg endet z. B. mit 2 < x
+        return { status: 'bad', msg: `Die Zahl stimmt, aber das Zeichen zeigt in die falsche Richtung. Achtung: Steht <i>${task.v}</i> rechts (z. B. 2 &lt; <i>${task.v}</i>), bedeutet das <i>${task.v}</i> &gt; 2. Lies die Ungleichung von <i>${task.v}</i> aus.` };
       return { status: 'bad', msg: 'Die Zahl stimmt, aber das Zeichen zeigt in die falsche Richtung. Beim Multiplizieren oder Teilen mit einer negativen Zahl muss es umgedreht werden.' };
+    }
     if (dir(ans.rel) === dir(want.rel))
       return { status: 'bad', msg: 'Die Zahl stimmt. Prüfe aber, ob sie selbst zur Lösungsmenge gehört: &lt; oder ≤ bzw. &gt; oder ≥?' };
     return { status: 'bad', msg: 'Die Zahl stimmt, aber das Zeichen nicht.' };
@@ -1662,6 +1673,9 @@ const TOPICS = [
   { id: 'bruch', title: 'Bruchgleichungen', ico: '<span class="fr"><span>3</span><span><i>x</i></span></span>=1', levels: BRUCH_LEVELS, make: makeBruchTask, mode: 'set', allExcept: true, steps: t => bruchStepsHTML(t), prompt: (lv, t) => t.prompt },
 ];
 const topicById = id => TOPICS.find(t => t.id === id && !t.soon);
+// Versionsnummer und Datum der letzten Aktualisierung (bei jedem Update anpassen)
+const APP_VERSION = 1;
+const APP_STAND = '18.12.2026';
 const STORE_KEY = 'mathe-trainer-v1';
 function loadStats() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
 function saveStats(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { } }
@@ -1704,7 +1718,8 @@ function showHome() {
       ${ios ? 'In Safari unten auf <b style="display:inline">Teilen</b> tippen, dann <b style="display:inline">„Zum Home-Bildschirm“</b>.'
             : 'Im Browser-Menü <b style="display:inline">⋮</b> auf <b style="display:inline">„App installieren“</b> bzw. „Zum Startbildschirm hinzufügen“ tippen.'}
       Danach funktioniert die App auch ohne Internet.
-      ${deferredPrompt ? '<br><button id="inst">Jetzt installieren</button>' : ''}</div>`}`;
+      ${deferredPrompt ? '<br><button id="inst">Jetzt installieren</button>' : ''}</div>`}
+    <div class="ver">Version ${APP_VERSION} · letzte Aktualisierung: ${APP_STAND}</div>`;
   bind();
   const ib = $('#inst'); if (ib) ib.onclick = async () => { deferredPrompt.prompt(); deferredPrompt = null; };
 }
@@ -1756,7 +1771,7 @@ function inputHTML(it = cur) {
 }
 function hintText(tp, t) {
   const term = tp.mode === 'term';
-  return tp.mode === 'ineq' ? 'Zeichen antippen, dann die Zahl · Dezimalzahl oder Bruch mit / · Sonderfälle: { } oder ℚ' : t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }');
+  return tp.mode === 'ineq' ? 'Zeichen antippen, dann die Zahl · Dezimalzahl oder Bruch mit / · Sonderfälle: { } oder ℚ' : t.factor ? 'Als Produkt eingeben, z. B. <span class="nw">(<i>x</i> + 3)²</span> oder <span class="nw">(<i>x</i> + 4)(<i>x</i> − 4)</span>' : term ? 'Ergebnis vollständig zusammengefasst eingeben, z. B. <span class="nw">3<i>a</i>² − 2<i>ab</i> + 5</span>. Am besten alphabetisch sortieren – eine andere Reihenfolge zählt aber auch als richtig.' : (t.exclOnly ? 'Mehrere Zahlen mit ; trennen · Brüche mit /' : tp.allExcept ? 'Brüche mit / oder Dezimalzahl · Leere Menge mit { } · „alle außer …“ mit ℚ \\ { }' : 'Mehrere Zahlen mit ; trennen · Brüche mit / · Leere Menge mit { }');
 }
 function keysHTML() {
   const K = (k, label = k, cls = '') => `<button class="${cls}" data-k="${k}">${label}</button>`;
@@ -1809,7 +1824,7 @@ function renderTask() {
       <div class="kbd">⌨ Du kannst auch die Tastatur benutzen: <b>Enter</b> = Prüfen · <b>Rücktaste</b> = löschen${tp.mode === 'ineq' ? ' · <b>&lt;</b> <b>&gt;</b> bzw. <b>&lt;=</b> <b>&gt;=</b> für ≤ ≥ · <b>{</b> = leere Menge · <b>q</b> = ℚ' : term ? ' · <b>^2</b> = ²' : ' · <b>{</b> = leere Menge' + (tp.allExcept ? ' · <b>q</b> = ℚ \\ { }' : ' · <b>q</b> = ℚ')}</div>` : `<div class="kbd">⌨ <b>Enter</b> = ${cur.state === 'ok' ? 'nächste Aufgabe' : 'nochmal'} · <b>L</b> = Lösungsweg${cur.state !== 'ok' ? ' · <b>N</b> = nächste Aufgabe' : ''}</div>`}
     </div>
     ${cur.msg ? `<div class="fb info">${cur.msg}</div>` : ''}
-    ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span> Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}</div>` : ''}
+    ${cur.state === 'ok' ? `<div class="fb ok"><span class="big">✔</span><span>Richtig! ${cur.tries === 1 ? 'Gleich beim ersten Versuch.' : ''}${cur.hint ? ` <span class="why">${cur.hint}</span>` : ''}</span></div>` : ''}
     ${cur.state === 'bad' ? `<div class="fb bad"><span class="big">✘</span><span>Leider nicht richtig.${cur.hint ? ` <span class="why">${cur.hint}</span>` : ''}</span></div>` : ''}
     ${cur.state === 'almost' ? `<div class="fb almost"><span class="big">!</span><span>Fast! Das stimmt, ist aber noch nicht fertig. <span class="why">${cur.hint}</span></span></div>` : ''}
     ${open ? keysHTML() : `
@@ -1912,7 +1927,7 @@ function check() {
     if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst eine Lösungsmenge ein.' : (r.msg || 'Diese Eingabe kann ich nicht lesen. Wähle ein Zeichen und gib eine Zahl ein, z. B. &lt; 4 oder ≥ −2,5.');
   } else if (tp.mode === 'term') {
     const r = empty ? { status: 'invalid' } : tp.check(cur.input, cur.task);
-    status = r.status; cur.hint = r.msg || '';
+    status = r.status; cur.hint = r.msg || r.note || '';
     if (status === 'invalid') cur.msg = empty ? 'Bitte gib zuerst ein Ergebnis ein.' : 'Diese Eingabe kann ich nicht lesen. Beispiel: ' + (cur.task.factor ? '(<i>x</i> + 3)²' : '3<i>a</i>² − 2<i>ab</i> + 5');
   } else {
     const ans = parseAnswer(cur.input);
